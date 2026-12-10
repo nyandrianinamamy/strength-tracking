@@ -1607,4 +1607,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importFailed => 'Couldn\'t read this file.';
+
+  @override
+  String get importReplaceConfirm =>
+      'This replaces all your data on every device with the file\'s contents.';
+
+  @override
+  String get importConfirm => 'Import';
 }

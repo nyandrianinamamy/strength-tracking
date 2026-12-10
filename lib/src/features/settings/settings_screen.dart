@@ -143,6 +143,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (chosen == true && mounted) await _importFromFile();
   }
 
+  /// Parses a Kotrana JSON export. Throws when the file is not one:
+  /// [AppState.fromJson] defaults every missing field, so an unrelated JSON
+  /// object would otherwise import as an empty state.
+  static AppState _parseExport(Uint8List bytes) {
+    final json = jsonDecode(utf8.decode(bytes));
+    if (json is! Map<String, dynamic> ||
+        json['exercises'] is! List ||
+        json['routines'] is! List ||
+        json['sessions'] is! List) {
+      throw const FormatException('Not a Kotrana export');
+    }
+    return AppState.fromJson(json);
+  }
+
   /// Hidden fallback: replaces the whole state with a JSON export.
   Future<void> _importFromFile() async {
     final l10n = AppLocalizations.of(context)!;
@@ -155,9 +169,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     final AppState imported;
     try {
-      imported = AppState.fromJson(
-        jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>,
-      );
+      imported = _parseExport(bytes);
     } catch (e) {
       debugPrint('Import failed: $e');
       if (mounted) {
@@ -165,6 +177,29 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       }
       return;
     }
+
+    if (!mounted) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.importDataFromFile),
+        content: Text(l10n.importReplaceConfirm),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(l10n.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            child: Text(l10n.importConfirm),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
 
     // Pull first so the import is stamped after whatever iCloud holds and
     // wins the next sync.

@@ -1615,4 +1615,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get importFailed => 'Impossible de lire ce fichier.';
+
+  @override
+  String get importReplaceConfirm =>
+      'Cela remplace toutes vos données sur tous vos appareils par le contenu du fichier.';
+
+  @override
+  String get importConfirm => 'Importer';
 }

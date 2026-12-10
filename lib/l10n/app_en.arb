@@ -579,5 +579,7 @@
   "syncNow": "Sync now",
   "importDataFromFile": "Import data from file",
   "dataImported": "Data imported",
-  "importFailed": "Couldn't read this file."
+  "importFailed": "Couldn't read this file.",
+  "importReplaceConfirm": "This replaces all your data on every device with the file's contents.",
+  "importConfirm": "Import"
 }

@@ -3054,6 +3054,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t read this file.'**
   String get importFailed;
+
+  /// No description provided for @importReplaceConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'This replaces all your data on every device with the file\'s contents.'**
+  String get importReplaceConfirm;
+
+  /// No description provided for @importConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Import'**
+  String get importConfirm;
 }
 
 class _AppLocalizationsDelegate

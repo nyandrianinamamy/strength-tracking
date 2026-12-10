@@ -578,5 +578,7 @@
   "syncNow": "Synchroniser",
   "importDataFromFile": "Importer des données depuis un fichier",
   "dataImported": "Données importées",
-  "importFailed": "Impossible de lire ce fichier."
+  "importFailed": "Impossible de lire ce fichier.",
+  "importReplaceConfirm": "Cela remplace toutes vos données sur tous vos appareils par le contenu du fichier.",
+  "importConfirm": "Importer"
 }

@@ -113,6 +113,18 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> startImport(WidgetTester tester) async {
+    await openImportAction(tester);
+    await tester.tap(find.text('Import data from file'));
+    await tester.pumpAndSettle();
+  }
+
+  const confirmText =
+      "This replaces all your data on every device with the file's contents.";
+
+  Uint8List encode(Object json) =>
+      Uint8List.fromList(utf8.encode(jsonEncode(json)));
+
   testWidgets('shows the up-to-date status with the time', (tester) async {
     await pumpSettings(
       tester,
@@ -184,25 +196,27 @@ void main() {
     expect(find.text('Import data from file'), findsOneWidget);
   });
 
-  testWidgets('importing a valid file pulls, then replaces the state', (
+  testWidgets('importing a valid file asks, then pulls and replaces', (
     tester,
   ) async {
     final imported = AppState.empty().copyWith(
       userName: 'Imported',
       fitnessGoal: 'strength',
     );
-    final bytes = Uint8List.fromList(
-      utf8.encode(jsonEncode(imported.toJson())),
-    );
     final service = _FakeSyncService(prefs);
     final container = await pumpSettings(
       tester,
       service: service,
-      picker: () async => bytes,
+      picker: () async => encode(imported.toJson()),
     );
 
-    await openImportAction(tester);
-    await tester.tap(find.text('Import data from file'));
+    await startImport(tester);
+
+    expect(find.text(confirmText), findsOneWidget);
+    expect(container.read(appStateControllerProvider).userName, 'Sam');
+    expect(service.calls, isEmpty);
+
+    await tester.tap(find.text('Import'));
     await tester.pumpAndSettle();
 
     final state = container.read(appStateControllerProvider);
@@ -212,69 +226,76 @@ void main() {
     expect(find.text('Data imported'), findsOneWidget);
   });
 
+  testWidgets('cancelling the confirmation changes nothing', (tester) async {
+    final service = _FakeSyncService(prefs);
+    final container = await pumpSettings(
+      tester,
+      service: service,
+      picker: () async =>
+          encode(AppState.empty().copyWith(userName: 'Imported').toJson()),
+    );
+
+    await startImport(tester);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    expect(container.read(appStateControllerProvider).userName, 'Sam');
+    expect(service.calls, isEmpty);
+    expect(find.text('Data imported'), findsNothing);
+  });
+
   testWidgets('import still replaces the state when the pull fails', (
     tester,
   ) async {
-    final imported = AppState.empty().copyWith(userName: 'Imported');
-    final bytes = Uint8List.fromList(
-      utf8.encode(jsonEncode(imported.toJson())),
-    );
     final container = await pumpSettings(
       tester,
       service: _FakeSyncService(prefs, pullThrows: true),
-      picker: () async => bytes,
+      picker: () async =>
+          encode(AppState.empty().copyWith(userName: 'Imported').toJson()),
     );
 
-    await openImportAction(tester);
-    await tester.tap(find.text('Import data from file'));
+    await startImport(tester);
+    await tester.tap(find.text('Import'));
     await tester.pumpAndSettle();
 
     expect(container.read(appStateControllerProvider).userName, 'Imported');
     expect(find.text('Data imported'), findsOneWidget);
   });
 
-  testWidgets('importing an invalid file shows an error and keeps state', (
-    tester,
-  ) async {
-    final service = _FakeSyncService(prefs);
-    final container = await pumpSettings(
+  for (final (name, content) in [
+    ('broken JSON', '[1, 2'),
+    ('a JSON list', '[1, 2]'),
+    ('an empty object', '{}'),
+    ('an object missing sessions', '{"exercises": [], "routines": []}'),
+    (
+      'an object with a non-list field',
+      '{"exercises": [], "routines": {}, "sessions": []}',
+    ),
+  ]) {
+    testWidgets('importing $name shows an error and keeps state', (
       tester,
-      service: service,
-      picker: () async => Uint8List.fromList(utf8.encode('[1, 2')),
-    );
+    ) async {
+      final service = _FakeSyncService(prefs);
+      final container = await pumpSettings(
+        tester,
+        service: service,
+        picker: () async => Uint8List.fromList(utf8.encode(content)),
+      );
 
-    await openImportAction(tester);
-    await tester.tap(find.text('Import data from file'));
-    await tester.pumpAndSettle();
+      await startImport(tester);
 
-    expect(container.read(appStateControllerProvider).userName, 'Sam');
-    expect(find.text("Couldn't read this file."), findsOneWidget);
-    expect(service.calls, isEmpty);
-  });
-
-  testWidgets('importing a JSON file that is not a state shows an error', (
-    tester,
-  ) async {
-    final container = await pumpSettings(
-      tester,
-      picker: () async => Uint8List.fromList(utf8.encode('[1, 2]')),
-    );
-
-    await openImportAction(tester);
-    await tester.tap(find.text('Import data from file'));
-    await tester.pumpAndSettle();
-
-    expect(container.read(appStateControllerProvider).userName, 'Sam');
-    expect(find.text("Couldn't read this file."), findsOneWidget);
-  });
+      expect(find.text(confirmText), findsNothing);
+      expect(container.read(appStateControllerProvider).userName, 'Sam');
+      expect(find.text("Couldn't read this file."), findsOneWidget);
+      expect(service.calls, isEmpty);
+    });
+  }
 
   testWidgets('cancelling the picker changes nothing', (tester) async {
     final service = _FakeSyncService(prefs);
     final container = await pumpSettings(tester, service: service);
 
-    await openImportAction(tester);
-    await tester.tap(find.text('Import data from file'));
-    await tester.pumpAndSettle();
+    await startImport(tester);
 
     expect(container.read(appStateControllerProvider).userName, 'Sam');
     expect(service.calls, isEmpty);
