@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:strength_training_tracker/src/data/models/app_state.dart';
 
@@ -79,5 +81,37 @@ void main() {
     final state = AppState.fromJson(json);
     expect(state.userName, 'Mamy');
     expect(state.exercises, isEmpty);
+  });
+
+  group('decodeUserStateExport', () {
+    final fields = {
+      'exercises': {'arrayValue': <String, dynamic>{}},
+      'routines': {'arrayValue': <String, dynamic>{}},
+      'sessions': {'arrayValue': <String, dynamic>{}},
+      'userName': {'stringValue': 'Mamy'},
+    };
+
+    test('adds the users/<uid> document id as legacyFirebaseUid', () {
+      final json = decodeUserStateExport(fields, uid: 'uid-123');
+
+      expect(json['legacyFirebaseUid'], 'uid-123');
+      expect(json['userName'], 'Mamy');
+    });
+
+    test('the uid survives the JSON round trip into AppState', () {
+      final text = jsonEncode(decodeUserStateExport(fields, uid: 'uid-123'));
+      final state = AppState.fromJson(jsonDecode(text) as Map<String, dynamic>);
+
+      expect(state.legacyFirebaseUid, 'uid-123');
+    });
+
+    test('the document id wins over a stored legacyFirebaseUid field', () {
+      final json = decodeUserStateExport({
+        ...fields,
+        'legacyFirebaseUid': {'stringValue': 'other'},
+      }, uid: 'uid-123');
+
+      expect(json['legacyFirebaseUid'], 'uid-123');
+    });
   });
 }

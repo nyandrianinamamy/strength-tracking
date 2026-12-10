@@ -49,6 +49,36 @@ class ThrowingCloudStore extends FakeCloudStore {
 
 String enc(AppState state) => jsonEncode(state.toJson());
 
+/// Prefs that record the dirty flag at the moment the migration flag is set.
+class RecordingPrefs implements SharedPreferences {
+  RecordingPrefs(this._inner);
+
+  final SharedPreferences _inner;
+  bool? dirtyWhenFlagSet;
+  bool flagWritten = false;
+
+  @override
+  String? getString(String key) => _inner.getString(key);
+
+  @override
+  bool? getBool(String key) => _inner.getBool(key);
+
+  @override
+  Future<bool> setString(String key, String value) {
+    if (key == flagKey) {
+      flagWritten = true;
+      dirtyWhenFlagSet = _inner.getBool('icloud_local_dirty');
+    }
+    return _inner.setString(key, value);
+  }
+
+  @override
+  Future<bool> setBool(String key, bool value) => _inner.setBool(key, value);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   late SharedPreferences prefs;
   late FakeLegacyCloudSource legacy;
@@ -330,6 +360,47 @@ void main() {
     expect(callLog, ['saveLocal', 'signOut']);
     expect(flagAtSave, isNull);
     expect(legacy.flagAtSignOut, 'done');
+  });
+
+  test('migrated marks local dirty before the flag is set', () async {
+    final recording = RecordingPrefs(prefs);
+
+    final result = await runLegacyMigration(
+      prefs: recording,
+      legacy: legacy,
+      cloud: cloud,
+      local: local,
+      clock: () => now,
+      saveLocal: saveLocal,
+    );
+
+    expect(result.outcome, LegacyMigrationOutcome.migrated);
+    expect(recording.flagWritten, isTrue);
+    expect(recording.dirtyWhenFlagSet, isTrue);
+  });
+
+  test('usedICloud does not mark local dirty', () async {
+    cloud.externalWrite(
+      enc(
+        AppState.empty().copyWith(
+          modifiedAt: iCloudTime,
+          legacyFirebaseUid: uid,
+        ),
+      ),
+    );
+
+    final result = await run();
+
+    expect(result.outcome, LegacyMigrationOutcome.usedICloud);
+    expect(prefs.getBool('icloud_local_dirty'), isNull);
+  });
+
+  test('saveLocal throws → local not marked dirty', () async {
+    saveLocalError = Exception('disk full');
+
+    await run();
+
+    expect(prefs.getBool('icloud_local_dirty'), isNull);
   });
 
   test('saveLocal runs before the flag on the usedICloud path', () async {

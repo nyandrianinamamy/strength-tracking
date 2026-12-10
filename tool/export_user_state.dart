@@ -106,8 +106,9 @@ Future<Map<String, dynamic>> _exportState({
     ),
     accessToken: accessToken,
   );
-  return decodeFirestoreFields(
+  return decodeUserStateExport(
     (data['fields'] as Map<String, dynamic>?) ?? const {},
+    uid: uid,
   );
 }
 

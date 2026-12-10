@@ -226,6 +226,25 @@ void main() {
     expect(find.text('Data imported'), findsOneWidget);
   });
 
+  testWidgets('importing a file keeps its legacyFirebaseUid', (tester) async {
+    final imported = AppState.empty().copyWith(
+      userName: 'Imported',
+      legacyFirebaseUid: 'uid-123',
+    );
+    final container = await pumpSettings(
+      tester,
+      picker: () async => encode(imported.toJson()),
+    );
+
+    await startImport(tester);
+    await tester.tap(find.text('Import'));
+    await tester.pumpAndSettle();
+
+    final state = container.read(appStateControllerProvider);
+    expect(state.userName, 'Imported');
+    expect(state.legacyFirebaseUid, 'uid-123');
+  });
+
   testWidgets('cancelling the confirmation changes nothing', (tester) async {
     final service = _FakeSyncService(prefs);
     final container = await pumpSettings(

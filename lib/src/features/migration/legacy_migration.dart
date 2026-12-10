@@ -24,6 +24,9 @@ const _iCloudCheckTimeout = Duration(seconds: 10);
 /// On [migrated] or [usedICloud] the new state is passed to [saveLocal] and
 /// returned. Only after [saveLocal] completes is the flag set and the user
 /// signed out of Firebase, so a crash before then retries on the next launch.
+/// On [migrated], local is marked dirty after [saveLocal] and before the
+/// flag, so the migrated state is pushed even when this device already has a
+/// synced tag, and a kill between the two writes cannot leave it clean.
 /// For [notNeeded] and [failed] the returned state is [local], unchanged.
 /// A failure leaves the flag unset and the user signed in. This function
 /// never writes iCloud or Firestore.
@@ -77,8 +80,11 @@ Future<LegacyMigrationResult> runLegacyMigration({
 
   try {
     await saveLocal(state);
+    if (outcome == LegacyMigrationOutcome.migrated) {
+      await prefs.setBool(ICloudSyncService.localDirtyKey, true);
+    }
   } catch (e) {
-    debugPrint('Legacy migration: local save failed, will retry: $e');
+    debugPrint('Legacy migration: local write failed, will retry: $e');
     return (outcome: LegacyMigrationOutcome.failed, state: local);
   }
 
@@ -87,9 +93,7 @@ Future<LegacyMigrationResult> runLegacyMigration({
 }
 
 /// [runLegacyMigration] where any exception counts as
-/// [LegacyMigrationOutcome.failed] with [local] unchanged. After
-/// [LegacyMigrationOutcome.migrated] it marks local as dirty, so the migrated
-/// state is pushed even when this device already has a synced tag.
+/// [LegacyMigrationOutcome.failed] with [local] unchanged.
 Future<LegacyMigrationResult> runLegacyMigrationSafely({
   required SharedPreferences prefs,
   required LegacyCloudSource legacy,
@@ -98,9 +102,8 @@ Future<LegacyMigrationResult> runLegacyMigrationSafely({
   required DateTime Function() clock,
   required Future<void> Function(AppState state) saveLocal,
 }) async {
-  final LegacyMigrationResult result;
   try {
-    result = await runLegacyMigration(
+    return await runLegacyMigration(
       prefs: prefs,
       legacy: legacy,
       cloud: cloud,
@@ -112,14 +115,6 @@ Future<LegacyMigrationResult> runLegacyMigrationSafely({
     debugPrint('Legacy migration failed, will retry: $e');
     return (outcome: LegacyMigrationOutcome.failed, state: local);
   }
-  if (result.outcome == LegacyMigrationOutcome.migrated) {
-    try {
-      await prefs.setBool(ICloudSyncService.localDirtyKey, true);
-    } catch (e) {
-      debugPrint('Legacy migration: marking local dirty failed: $e');
-    }
-  }
-  return result;
 }
 
 /// Marks the migration done, then signs out of Firebase. A sign-out error is

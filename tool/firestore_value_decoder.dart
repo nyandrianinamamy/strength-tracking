@@ -33,3 +33,13 @@ Map<String, dynamic> decodeFirestoreFields(Map<String, dynamic> fields) {
       entry.key: decodeFirestoreValue(entry.value as Map<String, dynamic>),
   };
 }
+
+/// Decodes the `users/<uid>/data/state` document [fields] into an export,
+/// adding [uid] as `legacyFirebaseUid`. Importing the file then keeps the uid,
+/// so a device still on the old build recognises the record as migrated.
+Map<String, dynamic> decodeUserStateExport(
+  Map<String, dynamic> fields, {
+  required String uid,
+}) {
+  return {...decodeFirestoreFields(fields), 'legacyFirebaseUid': uid};
+}
