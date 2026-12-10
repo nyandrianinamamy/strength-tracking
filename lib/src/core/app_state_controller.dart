@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:strength_training_tracker/src/data/models/app_state.dart';
 import 'package:strength_training_tracker/src/data/repository/app_state_repository.dart';
+import 'package:strength_training_tracker/src/features/sync/sync_hook.dart';
 
 final initialAppStateProvider = Provider<AppState>(
   (ref) =>
@@ -23,18 +24,24 @@ class AppStateController extends Notifier<AppState> {
   AppState build() => ref.watch(initialAppStateProvider);
 
   void replaceState(AppState nextState) {
-    state = nextState;
+    final stamped = nextState.copyWith(modifiedAt: ref.read(clockProvider)());
+    _applyAndSave(stamped);
+    ref.read(syncHookProvider).localStateChanged();
+  }
+
+  /// Applies state received from sync. Keeps the incoming modifiedAt and does
+  /// not notify the sync hook.
+  void applySyncedState(AppState syncedState) {
+    _applyAndSave(syncedState);
+  }
+
+  void _applyAndSave(AppState next) {
+    state = next;
     unawaited(
-      ref.read(appStateRepositoryProvider).save(nextState).catchError((e) {
+      ref.read(appStateRepositoryProvider).save(next).catchError((e) {
         debugPrint('Failed to save state: $e');
       }),
     );
-  }
-
-  /// Clear in-memory state without persisting to the repository.
-  /// Used during sign-out to avoid writing empty state over the user's cloud data.
-  void clearLocal() {
-    state = AppState.empty();
   }
 
   void updateState(AppState Function(AppState currentState) update) {

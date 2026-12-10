@@ -274,11 +274,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (confirmed != true || !mounted) return;
 
     try {
-      // Clear in-memory state first (no Firestore write) so there is
-      // never a moment where a valid auth session coexists with stale
-      // profile data that could be accidentally persisted.
-      ref.read(appStateControllerProvider.notifier).clearLocal();
-
       final authService = ref.read(authServiceProvider);
       await authService.signOut();
 
@@ -328,9 +323,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final deletionService = AccountDeletionService(
         deleteUserData: ref.read(appStateRepositoryProvider).deleteUserData,
         deleteCurrentUser: authService.deleteCurrentUser,
-        clearLocalState: ref
-            .read(appStateControllerProvider.notifier)
-            .clearLocal,
+        clearLocalState: () {},
       );
 
       await deletionService.deleteAccount();
