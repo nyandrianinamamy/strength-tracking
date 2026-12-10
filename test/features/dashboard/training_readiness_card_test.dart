@@ -62,6 +62,13 @@ Widget _buildTestApp({
   );
 }
 
+/// Yesterday at 17:00 UTC, so the fixture session stays recent whenever the
+/// suite runs.
+final DateTime _sessionStart = () {
+  final yesterday = DateTime.now().toUtc().subtract(const Duration(days: 1));
+  return DateTime.utc(yesterday.year, yesterday.month, yesterday.day, 17);
+}();
+
 Map<String, dynamic> _savedEngineState({
   bool acuteSleepDeprivation = false,
   bool risingRestingHeartRate = false,
@@ -83,15 +90,15 @@ Map<String, dynamic> _savedEngineState({
   engine.ingestSession(
     EngineSession(
       id: 'dashboard-session',
-      startedAt: DateTime.utc(2026, 4, 1, 17, 0),
-      endedAt: DateTime.utc(2026, 4, 1, 18, 0),
+      startedAt: _sessionStart,
+      endedAt: _sessionStart.add(const Duration(hours: 1)),
       sets: [
         LoggedSet(
           exerciseId: 'barbell_back_squat',
           weightKg: 100,
           reps: 8,
           rpe: 8.0,
-          completedAt: DateTime.utc(2026, 4, 1, 17, 15),
+          completedAt: _sessionStart.add(const Duration(minutes: 15)),
         ),
       ],
     ),
@@ -134,9 +141,9 @@ AppState _appStateWithDashboardSession({bool healthKitEnabled = false}) {
         id: 'dashboard-session',
         routineId: 'routine-1',
         status: WorkoutSessionStatus.completed,
-        startedAt: DateTime.utc(2026, 4, 1, 17, 0),
-        endedAt: DateTime.utc(2026, 4, 1, 18, 0),
-        lastActivityAt: DateTime.utc(2026, 4, 1, 18, 0),
+        startedAt: _sessionStart,
+        endedAt: _sessionStart.add(const Duration(hours: 1)),
+        lastActivityAt: _sessionStart.add(const Duration(hours: 1)),
         currentExerciseIndex: 0,
         completedSets: [
           CompletedSet(
@@ -145,7 +152,7 @@ AppState _appStateWithDashboardSession({bool healthKitEnabled = false}) {
             weightKg: 100,
             reps: 8,
             rpe: 8.0,
-            completedAt: DateTime.utc(2026, 4, 1, 17, 15),
+            completedAt: _sessionStart.add(const Duration(minutes: 15)),
             note: '',
           ),
         ],
