@@ -91,7 +91,14 @@ class ICloudSyncService implements SyncHook {
 
   Future<void> pull() => _schedule(_Op.pull);
 
-  Future<void> pushNow() => _schedule(_Op.push);
+  /// Pushes now. A pending debounced push is cancelled, since this covers it.
+  Future<void> pushNow() {
+    _debounceTimer?.cancel();
+    return _schedule(_Op.push);
+  }
+
+  /// True while local has edits that have not reached iCloud.
+  bool get isLocalDirty => _prefs.getBool(localDirtyKey) ?? false;
 
   @override
   void localStateChanged() {

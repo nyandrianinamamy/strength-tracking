@@ -35,6 +35,9 @@ class _StrengthTrainingAppState extends ConsumerState<StrengthTrainingApp>
   late final StreamSubscription<List<ConnectivityResult>> _connectivitySub;
   bool _wasOffline = false;
 
+  /// The push started when the app went to the background, while it runs.
+  Future<void>? _backgroundPush;
+
   @override
   void initState() {
     super.initState();
@@ -78,7 +81,28 @@ class _StrengthTrainingAppState extends ConsumerState<StrengthTrainingApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _pull();
+    switch (state) {
+      case AppLifecycleState.resumed:
+        _pull();
+      case AppLifecycleState.inactive || AppLifecycleState.paused:
+        _pushBeforeSuspend();
+      default:
+        break;
+    }
+  }
+
+  /// Pushes unsynced edits as the app leaves the foreground, so they are not
+  /// left waiting for the debounce while iOS suspends the app. Skipped while
+  /// the restore screen is up, like [_pull]. iOS sends inactive and paused
+  /// back to back; the second one does nothing while the first push runs.
+  void _pushBeforeSuspend() {
+    if (!mounted || ref.read(legacyRestoreRequiredProvider)) return;
+    if (_backgroundPush != null) return;
+    final service = ref.read(iCloudSyncServiceProvider);
+    if (!service.isLocalDirty) return;
+    _backgroundPush = service.pushNow().whenComplete(
+      () => _backgroundPush = null,
+    );
   }
 
   /// Skipped while the restore screen is up: a pull that took an iCloud record

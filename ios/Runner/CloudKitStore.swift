@@ -1,6 +1,7 @@
 import CloudKit
 import Flutter
 import Foundation
+import UIKit
 
 /// Stores the app state as a single CloudKit record and serves it to Dart
 /// over the `dev.mamy_r.kotrana/cloudkit` method channel.
@@ -31,7 +32,16 @@ final class CloudKitStore {
   func register(with messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: CloudKitStore.channelName, binaryMessenger: messenger)
     channel.setMethodCallHandler { [self] call, result in
-      let reply: (Any?) -> Void = { value in DispatchQueue.main.async { result(value) } }
+      // A save keeps running for a short while after the app is backgrounded,
+      // so edits pushed on the way out reach iCloud. Every save path replies
+      // exactly once, so the reply ends the background task.
+      let task = call.method == "save" ? BackgroundTask(name: "CloudKit save") : nil
+      let reply: (Any?) -> Void = { value in
+        DispatchQueue.main.async {
+          result(value)
+          task?.end()
+        }
+      }
       queue.async { self.handle(call, reply: reply) }
     }
   }
@@ -260,5 +270,22 @@ final class CloudKitStore {
 
   private func flutterError(_ error: Error) -> FlutterError {
     FlutterError(code: "cloudkit_error", message: error.localizedDescription, details: nil)
+  }
+}
+
+/// A UIKit background task that ends exactly once: on `end()` or when iOS
+/// says time is up, whichever comes first. Only used on the main thread.
+private final class BackgroundTask {
+  private var id: UIBackgroundTaskIdentifier = .invalid
+
+  init(name: String) {
+    // Strong capture: the task must still end on expiry if nothing else holds it.
+    id = UIApplication.shared.beginBackgroundTask(withName: name) { self.end() }
+  }
+
+  func end() {
+    guard id != .invalid else { return }
+    UIApplication.shared.endBackgroundTask(id)
+    id = .invalid
   }
 }

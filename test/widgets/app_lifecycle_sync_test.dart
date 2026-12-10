@@ -6,6 +6,7 @@ import 'package:strength_training_tracker/src/app/app.dart';
 import 'package:strength_training_tracker/src/core/app_state_controller.dart';
 import 'package:strength_training_tracker/src/data/repository/app_state_repository.dart';
 import 'package:strength_training_tracker/src/data/seed/demo_seed_data.dart';
+import 'package:strength_training_tracker/src/features/sync/sync_hook.dart';
 import 'package:strength_training_tracker/src/features/sync/sync_providers.dart';
 import 'package:strength_training_tracker/src/features/training_engine/training_engine_provider.dart';
 import 'package:strength_training_tracker/src/features/training_engine/training_engine_state_repository.dart';
@@ -39,6 +40,9 @@ void main() {
         ),
         legacyRestoreRequiredProvider.overrideWith((ref) => restoreRequired),
         ...syncTestOverrides(prefs, store: store),
+        syncHookProvider.overrideWith(
+          (ref) => ref.watch(iCloudSyncServiceProvider),
+        ),
       ],
     );
     addTearDown(container.dispose);
@@ -75,5 +79,60 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(store.fetchCount, 1);
+  });
+
+  void background(WidgetTester tester) {
+    // iOS sends these back to back when the app is backgrounded.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+  }
+
+  void edit() {
+    container
+        .read(appStateControllerProvider.notifier)
+        .updateState((s) => s.copyWith(userName: 'Edited'));
+  }
+
+  testWidgets('backgrounding with unpushed edits pushes once, without waiting '
+      'for the debounce', (tester) async {
+    await pumpApp(tester);
+    final savesBefore = store.saveCount;
+    edit();
+
+    background(tester);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(store.saveCount, savesBefore + 1);
+
+    // The cancelled debounce timer does not push again.
+    await tester.pump(const Duration(seconds: 3));
+    expect(store.saveCount, savesBefore + 1);
+  });
+
+  testWidgets('backgrounding with nothing to push does not save', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    final savesBefore = store.saveCount;
+
+    background(tester);
+    await tester.pump(const Duration(seconds: 3));
+
+    expect(store.saveCount, savesBefore);
+  });
+
+  testWidgets('backgrounding while restore is required does not push', (
+    tester,
+  ) async {
+    await pumpApp(tester, restoreRequired: true);
+    edit();
+
+    background(tester);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(store.saveCount, 0);
+    // Let the debounce timer run out before the test ends.
+    await tester.pump(const Duration(seconds: 3));
   });
 }
