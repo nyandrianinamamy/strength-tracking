@@ -6,74 +6,16 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:strength_training_tracker/src/data/models/app_state.dart';
-import 'package:strength_training_tracker/src/features/migration/legacy_cloud_source.dart';
 import 'package:strength_training_tracker/src/features/migration/legacy_migration.dart';
 import 'package:strength_training_tracker/src/features/sync/cloud_store.dart';
 
 import '../sync/fake_cloud_store.dart';
+import 'fake_legacy_cloud_source.dart';
 
 const flagKey = 'legacy_firestore_migration_v1';
-const uid = 'firebase-uid-1';
+const uid = fakeLegacyUid;
 final now = DateTime.utc(2026, 12, 10, 12);
 final iCloudTime = DateTime.utc(2026, 11, 1);
-
-class FakeLegacyCloudSource implements LegacyCloudSource {
-  FakeLegacyCloudSource({
-    this.signedIn = true,
-    AppState? state,
-    this.uidValue = uid,
-  }) : state = state ?? AppState.empty().copyWith(userName: 'Firestore user');
-
-  bool signedIn;
-
-  /// Null means no Firestore document.
-  AppState? state;
-  String uidValue;
-  Object? initializeError;
-  Object? fetchError;
-  Object? signOutError;
-  SharedPreferences? prefsToObserve;
-
-  int initializeCount = 0;
-  int hasSignedInUserCount = 0;
-  int fetchCount = 0;
-  int signOutCount = 0;
-  String? flagAtSignOut;
-  List<String>? callLog;
-
-  @override
-  Future<void> initialize() async {
-    initializeCount++;
-    final error = initializeError;
-    if (error != null) throw error;
-  }
-
-  @override
-  Future<bool> hasSignedInUser() async {
-    hasSignedInUserCount++;
-    return signedIn;
-  }
-
-  @override
-  Future<String> currentUid() async => uidValue;
-
-  @override
-  Future<AppState?> fetchState() async {
-    fetchCount++;
-    final error = fetchError;
-    if (error != null) throw error;
-    return state;
-  }
-
-  @override
-  Future<void> signOut() async {
-    signOutCount++;
-    callLog?.add('signOut');
-    flagAtSignOut = prefsToObserve?.getString(flagKey);
-    final error = signOutError;
-    if (error != null) throw error;
-  }
-}
 
 /// [FakeCloudStore] whose reads can throw or never complete.
 class ThrowingCloudStore extends FakeCloudStore {

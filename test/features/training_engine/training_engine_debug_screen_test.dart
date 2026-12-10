@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:strength_training_tracker/src/app/app.dart';
 import 'package:strength_training_tracker/src/core/app_state_controller.dart';
 import 'package:strength_training_tracker/src/data/models/app_state.dart';
@@ -13,6 +14,8 @@ import 'package:strength_training_tracker/src/features/training_engine/training_
 import 'package:strength_training_tracker/src/features/training_engine/training_engine_provider.dart';
 import 'package:strength_training_tracker/src/features/training_engine/training_engine_state_repository.dart';
 import 'package:training_engine/training_engine.dart';
+
+import '../sync/sync_test_overrides.dart';
 
 Widget _buildDebugScreenApp({
   AppState? appState,
@@ -448,6 +451,8 @@ void main() {
   testWidgets('dashboard shows engine debug button and opens debug screen', (
     tester,
   ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
     final repository = MemoryAppStateRepository(
       initialState: DemoSeedData.initialState(),
     );
@@ -458,6 +463,7 @@ void main() {
         trainingEngineStateRepositoryProvider.overrideWithValue(
           MemoryTrainingEngineStateRepository(),
         ),
+        ...syncTestOverrides(prefs),
       ],
     );
     addTearDown(container.dispose);

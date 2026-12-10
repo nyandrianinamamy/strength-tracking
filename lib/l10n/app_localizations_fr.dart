@@ -1575,4 +1575,14 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get autoLabel => 'Auto';
+
+  @override
+  String get restoringData => 'Restauration de vos données d\'entraînement…';
+
+  @override
+  String get restoreFailed =>
+      'Impossible de joindre votre ancien compte. Vérifiez votre connexion et réessayez.';
+
+  @override
+  String get retry => 'Réessayer';
 }

@@ -566,5 +566,8 @@
   "@setWeightSummary": { "placeholders": { "number": {}, "weight": {}, "reps": {} } },
   "setWeightRpeSummary": "Set {number} : {weight} x {reps} • RPE {rpe}",
   "@setWeightRpeSummary": { "placeholders": { "number": {}, "weight": {}, "reps": {}, "rpe": {} } },
-  "autoLabel": "Auto"
+  "autoLabel": "Auto",
+  "restoringData": "Restauration de vos données d'entraînement…",
+  "restoreFailed": "Impossible de joindre votre ancien compte. Vérifiez votre connexion et réessayez.",
+  "retry": "Réessayer"
 }

@@ -28,9 +28,16 @@ class SharedPreferencesAppStateRepository implements AppStateRepository {
     return AppState.fromJson(jsonDecode(raw) as Map<String, dynamic>);
   }
 
+  /// Throws when the platform reports the write did not persist.
   @override
   Future<void> save(AppState state) async {
-    await _preferences.setString(_storageKey, jsonEncode(state.toJson()));
+    final saved = await _preferences.setString(
+      _storageKey,
+      jsonEncode(state.toJson()),
+    );
+    if (!saved) {
+      throw StateError('Local state was not saved');
+    }
   }
 
   @override

@@ -11,6 +11,11 @@ const _legacyMigrationDone = 'done';
 
 enum LegacyMigrationOutcome { notNeeded, migrated, usedICloud, failed }
 
+typedef LegacyMigrationResult = ({
+  LegacyMigrationOutcome outcome,
+  AppState state,
+});
+
 const _iCloudCheckTimeout = Duration(seconds: 10);
 
 /// One-time copy of the Firestore state into local storage.
@@ -21,7 +26,7 @@ const _iCloudCheckTimeout = Duration(seconds: 10);
 /// For [notNeeded] and [failed] the returned state is [local], unchanged.
 /// A failure leaves the flag unset and the user signed in. This function
 /// never writes iCloud or Firestore.
-Future<({LegacyMigrationOutcome outcome, AppState state})> runLegacyMigration({
+Future<LegacyMigrationResult> runLegacyMigration({
   required SharedPreferences prefs,
   required LegacyCloudSource legacy,
   required CloudStore cloud,
@@ -78,6 +83,31 @@ Future<({LegacyMigrationOutcome outcome, AppState state})> runLegacyMigration({
 
   await _finish(prefs, legacy);
   return (outcome: outcome, state: state);
+}
+
+/// [runLegacyMigration] where any exception counts as
+/// [LegacyMigrationOutcome.failed] with [local] unchanged.
+Future<LegacyMigrationResult> runLegacyMigrationSafely({
+  required SharedPreferences prefs,
+  required LegacyCloudSource legacy,
+  required CloudStore cloud,
+  required AppState local,
+  required DateTime Function() clock,
+  required Future<void> Function(AppState state) saveLocal,
+}) async {
+  try {
+    return await runLegacyMigration(
+      prefs: prefs,
+      legacy: legacy,
+      cloud: cloud,
+      local: local,
+      clock: clock,
+      saveLocal: saveLocal,
+    );
+  } catch (e) {
+    debugPrint('Legacy migration failed, will retry: $e');
+    return (outcome: LegacyMigrationOutcome.failed, state: local);
+  }
 }
 
 /// Marks the migration done, then signs out of Firebase. A sign-out error is

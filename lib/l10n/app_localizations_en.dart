@@ -1567,4 +1567,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get autoLabel => 'Auto';
+
+  @override
+  String get restoringData => 'Restoring your training data…';
+
+  @override
+  String get restoreFailed =>
+      'Couldn\'t reach your old account. Check your connection and retry.';
+
+  @override
+  String get retry => 'Retry';
 }

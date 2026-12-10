@@ -2982,6 +2982,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Auto'**
   String get autoLabel;
+
+  /// No description provided for @restoringData.
+  ///
+  /// In en, this message translates to:
+  /// **'Restoring your training data…'**
+  String get restoringData;
+
+  /// No description provided for @restoreFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t reach your old account. Check your connection and retry.'**
+  String get restoreFailed;
+
+  /// No description provided for @retry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get retry;
 }
 
 class _AppLocalizationsDelegate
