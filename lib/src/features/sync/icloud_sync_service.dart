@@ -144,18 +144,18 @@ class ICloudSyncService implements SyncHook {
   }
 
   Future<void> _run(_Op op) async {
+    final previous = _status.value;
     _setStatus(const SyncInProgress());
     try {
       if (await _store.accountStatus() != CloudAccountStatus.available) {
         throw const _Unavailable();
       }
-      switch (op) {
-        case _Op.pull:
-          await _pull();
-        case _Op.push:
-          await _push();
-      }
-      _setStatus(SyncUpToDate(_clock()));
+      final synced = switch (op) {
+        _Op.pull => await _pull().then((_) => true),
+        _Op.push => await _push(),
+      };
+      // A skipped push did not sync anything: keep the earlier status.
+      _setStatus(synced ? SyncUpToDate(_clock()) : previous);
     } on _Unavailable {
       _setStatus(const SyncICloudUnavailable());
     } catch (error) {
@@ -192,9 +192,10 @@ class ICloudSyncService implements SyncHook {
     }
   }
 
-  Future<void> _push() async {
+  /// Returns false when nothing was pushed because local was never written.
+  Future<bool> _push() async {
     var local = _readLocal();
-    if (local.isNeverWritten) return;
+    if (local.isNeverWritten) return false;
     var changeTag = _lastChangeTag;
     for (var attempt = 1; ; attempt++) {
       final generation = _editGeneration;
@@ -205,7 +206,7 @@ class ICloudSyncService implements SyncHook {
         );
         _lastChangeTag = newTag;
         await _markSynced(newTag, generation);
-        return;
+        return true;
       } on CloudConflict catch (conflict) {
         if (attempt >= maxSaveAttempts) {
           throw StateError('iCloud save kept conflicting after $attempt tries');
@@ -219,17 +220,17 @@ class ICloudSyncService implements SyncHook {
           remote: remote,
           remoteTag: server.changeTag,
           lastSyncedTag: _prefs.getString(lastSyncedTagKey),
-          localDirty: true,
+          localDirty: _prefs.getBool(localDirtyKey) ?? false,
         );
         switch (decision) {
           case SyncDecision.pushLocal:
             changeTag = server.changeTag;
           case SyncDecision.takeRemote:
             await _takeRemote(remote, server.changeTag);
-            return;
+            return true;
           case SyncDecision.keepLocalNoop:
             await _prefs.setString(lastSyncedTagKey, server.changeTag);
-            return;
+            return true;
         }
       }
     }

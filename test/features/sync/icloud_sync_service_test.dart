@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:fake_async/fake_async.dart';
@@ -59,7 +60,7 @@ void main() {
 
     expect(store.record!.json, enc(local));
     expect(prefs.getString(tagKey), store.record!.changeTag);
-    expect(prefs.getBool(dirtyKey), isNot(true));
+    expect(prefs.getBool(dirtyKey), isFalse);
     expect(applied, isEmpty);
     expect(service.status.value, upToDate());
   });
@@ -75,7 +76,7 @@ void main() {
     expect(applied.single.modifiedAt, t2);
     expect(service.status.value, upToDate());
     expect(prefs.getString(tagKey), store.record!.changeTag);
-    expect(prefs.getBool(dirtyKey), isNot(true));
+    expect(prefs.getBool(dirtyKey), isFalse);
     expect(store.saveCount, 0);
   });
 
@@ -243,6 +244,61 @@ void main() {
       expect(prefs.getString(tagKey), syncedTag);
       expect(applied, isEmpty);
     });
+
+    test('clean stale device hitting a conflict takes remote', () async {
+      await prefs.setBool(dirtyKey, false);
+      store.externalWrite(enc(written(t2)));
+      final serverTag = store.record!.changeTag;
+      local = written(t3);
+      final service = build();
+
+      await service.pushNow();
+
+      expect(store.saveTags, [syncedTag]);
+      expect(store.record!.json, enc(written(t2)));
+      expect(store.record!.changeTag, serverTag);
+      expect(applied.single.modifiedAt, t2);
+      expect(prefs.getString(tagKey), serverTag);
+      expect(prefs.getBool(dirtyKey), isFalse);
+      expect(service.status.value, upToDate());
+    });
+  });
+
+  test('edit during an in-flight save runs a second save afterwards', () {
+    fakeAsync((async) {
+      final gate = Completer<void>();
+      store.saveGate = gate;
+      final service = build();
+      local = written(t1);
+      service.localStateChanged();
+      async.elapse(const Duration(seconds: 2));
+      expect(store.saveCount, 1);
+
+      local = written(t2);
+      service.localStateChanged();
+      async.elapse(const Duration(seconds: 2));
+      expect(store.saveCount, 1);
+
+      store.saveGate = null;
+      gate.complete();
+      async.flushMicrotasks();
+
+      expect(store.saveCount, 2);
+      expect(store.record!.json, enc(written(t2)));
+      expect(prefs.getBool(dirtyKey), isFalse);
+      expect(prefs.getString(tagKey), store.record!.changeTag);
+      expect(service.status.value, upToDate());
+      service.dispose();
+    });
+  });
+
+  test('push of a never-written local skips and keeps status idle', () async {
+    final service = build();
+
+    await service.pushNow();
+
+    expect(store.saveCount, 0);
+    expect(service.status.value, isA<SyncIdle>());
   });
 
   for (final bad in ['not json {', '{"exercises": 5}']) {

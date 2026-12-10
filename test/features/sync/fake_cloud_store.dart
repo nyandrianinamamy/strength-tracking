@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:strength_training_tracker/src/features/sync/cloud_store.dart';
 
 /// In-memory [CloudStore] with an incrementing change tag. Saves with a
@@ -8,6 +10,9 @@ class FakeCloudStore implements CloudStore {
   int fetchCount = 0;
   int saveCount = 0;
   final List<String?> saveTags = [];
+
+  /// When set, each save waits on it before doing anything.
+  Completer<void>? saveGate;
 
   int _nextTag = 1;
   final List<Object> _queuedSaveFailures = [];
@@ -36,6 +41,8 @@ class FakeCloudStore implements CloudStore {
   Future<String> save(String json, {String? changeTag}) async {
     saveCount++;
     saveTags.add(changeTag);
+    final gate = saveGate;
+    if (gate != null) await gate.future;
     if (_queuedSaveFailures.isNotEmpty) {
       throw _queuedSaveFailures.removeAt(0);
     }
