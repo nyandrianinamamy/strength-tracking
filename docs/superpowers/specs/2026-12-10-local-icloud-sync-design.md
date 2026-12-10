@@ -60,6 +60,7 @@ The user confirmed that two devices are never used at the same time, so whole-st
 
 - The state with the newer `modifiedAt` wins entirely.
 - Never-written guard: a state with `modifiedAt == epoch` (fresh install, never written on this device) never wins over a written one. A deliberately cleared state has a real `modifiedAt`, so "Clear data" propagates to every device: it clears everywhere.
+- Initial-fetch rule: until this device has completed one successful iCloud fetch (persisted flag `icloud_initial_fetch_done`), an existing remote record wins regardless of timestamps. This stops a device that onboarded offline on first launch from overwriting real iCloud data. *(Planning call.)*
 - Accepted limitation: if a device edits while offline and another device also edits before the first one reconnects, the older of the two edits is lost. This is out of scope given the no-simultaneous-use assumption.
 - Unit tested: newer wins either way, epoch never wins, equal timestamps keep the remote copy (stable), and a cleared state propagates.
 
@@ -86,7 +87,7 @@ Order on launch:
 2. Run the legacy Firestore migration if needed (next section).
 3. Apply `migrateMuscleNames` as today.
 4. Build the container with `SyncedAppStateRepository`. The first pull runs after the UI is up.
-5. First-launch gate: if local `modifiedAt == epoch` and iCloud is `available`, the router holds on a "Looking for your iCloud data…" screen until the first fetch completes or 10 s pass, then routes to the dashboard (data found) or to onboarding. This stops a second or reinstalled device from onboarding over real iCloud data. If iCloud is unavailable, onboarding shows immediately. *(Builder-check call.)*
+5. First-launch gate: if local `modifiedAt == epoch` and iCloud is `available`, bootstrap awaits the first fetch (up to 10 s) while the existing loading screen shows, then routes to the dashboard (data found) or to onboarding. *(Planning call: done inside bootstrap instead of a separate router screen, same behavior.)* This stops a second or reinstalled device from onboarding over real iCloud data. If iCloud is unavailable, onboarding shows immediately. *(Builder-check call.)*
 
 The `FirebaseAuth` field leaves `AppBootstrapResult`. `authServiceProvider` is deleted.
 
@@ -110,7 +111,7 @@ Wrapped behind an interface `LegacyCloudSource { Future<bool> hasSignedInUser();
 
 - **Onboarding:** remove the invite-only text, the email/password fields and the Apple/Google buttons. Profile setup is always shown (the `showProfileSetup` flag goes away). The debug-only demo-data button stays.
 - **Router:** drop `hasSignedInUser`. Onboarding shows when `userName` is empty, as today.
-- **Settings:** the "Account" section becomes "iCloud sync": status line (up to date with time / syncing / iCloud is off, data stays on this iPhone / error with retry), plus a "Sync now" action. Remove sign-in, sign-out, switch-account and delete-account. Keep "Clear data", which now also clears iCloud (by syncing the cleared state), with confirm copy saying so. Keep "Clear workout history" and the legal links.
+- **Settings:** the "Account" section becomes "iCloud sync": status line (up to date with time / syncing / iCloud is off, data stays on this iPhone / error with retry), plus a "Sync now" action. Remove sign-in, sign-out, switch-account and delete-account. Keep "Clear data" with its current behavior (it clears exercises, routines and groups, and keeps history and profile). The cleared state syncs to iCloud like any change, and the confirm copy says it applies on all devices. Keep "Clear workout history" and the legal links.
 - **l10n:** remove unused auth strings and add the sync strings (en + fr).
 
 ### Removal of web and auth
