@@ -15,8 +15,10 @@
 - iOS only. No `kIsWeb` branches, no `dart.library.js_interop` conditional imports, no `package:web`.
 - CloudKit container `iCloud.dev.mamy-r.kotrana`, private database, zone `KotranaZone`, record type `AppState`, record name `state`, fields `payload` (CKAsset, UTF-8 JSON) and `schemaVersion` (Int64, value `1`).
 - MethodChannel name `dev.mamy_r.kotrana/cloudkit`.
-- Local storage key stays `strength_training_tracker_state_v1`. Flags: `legacy_firestore_migration_v1` (value `done`) and `icloud_initial_fetch_done` (bool).
+- Local storage key stays `strength_training_tracker_state_v1`. Flags: `legacy_firestore_migration_v1` (value `done`), `icloud_last_synced_tag` (String) and `icloud_local_dirty` (bool).
 - `modifiedAt`: UTC ISO 8601 in JSON. A missing value parses to `DateTime.fromMillisecondsSinceEpoch(0, isUtc: true)` (exposed as `AppState.epoch`).
+- Execute tasks in this order: 0, 1, 2, 3, 4, 5, 7, 8, 6, 9. Onboarding and Settings must stop reading `authServiceProvider` before bootstrap stops providing it.
+- Add files to the Xcode project with the `xcodeproj` Ruby gem (`ios/Gemfile` bundle), not by hand-editing `project.pbxproj`.
 - Push debounce of about 2 s. Up to 3 conflict retries. First-launch iCloud wait of 10 s.
 - The Firestore document is never deleted or written by the new build.
 - Every user-visible string goes through l10n with both `app_en.arb` and `app_fr.arb`.
@@ -27,10 +29,36 @@
 1. **Corrupt or unparseable remote JSON.** Local state is untouched, status becomes `error`, and the app doesn't crash. Test in Task 3.
 2. **App killed before the debounced push fires.** On next launch the pull sees local newer than remote and pushes. Test in Task 3.
 3. **iCloud save fails (quota full, network, account removed).** Local state is kept, status becomes `error` or `iCloudUnavailable`, and nothing retries in a loop. Test in Task 3.
-4. **Second device offline on first launch, user onboards, later comes online.** The remote record wins on the first successful fetch (initial-fetch rule). Test in Task 3.
+4. **Second device offline on first launch, user onboards, later comes online.** The remote record wins because this device has never synced. A stale device that was not edited by the user takes remote even if something stamped it. Tests in Tasks 1 and 3.
+6. **Unrelated iCloud record during migration** (for example a test account under the same Apple ID). Firestore data wins, including when iCloud was unreachable at migration and the record shows up on the first pull. Tests in Tasks 1 and 5.
 5. **Signed-in legacy user, Firestore fetch fails, local empty.** The restore screen shows, never onboarding, and Retry reruns the migration. Test in Tasks 5 and 6.
 
 ---
+
+### Task 0: Firestore export tool and backups of both users
+
+**Files:**
+- Create: `tool/firestore_value_decoder.dart`, `tool/export_user_state.dart`, `docs/icloud-migration-device-test.md`
+- Test: `test/tool/firestore_value_decoder_test.dart`
+
+**Interfaces:**
+- Produces:
+  - `Object? decodeFirestoreValue(Map<String, dynamic>)` and `Map<String, dynamic> decodeFirestoreFields(Map<String, dynamic> fields)`
+  - `dart run tool/export_user_state.dart --uid <uid> [--out file.json]`. It reads `KOTRANA_FIREBASE_ACCESS_TOKEN` (same pattern as `tool/verify_release_access.dart`), GETs `https://firestore.googleapis.com/v1/projects/myappv4/databases/(default)/documents/users/<uid>/data/state`, and writes plain JSON. With `--all-allowed`, it lists `users` and exports each uid.
+
+- [ ] **Step 1: Write the failing decoder test.** It covers `stringValue`, `integerValue` (string → int), `doubleValue`, `booleanValue`, `nullValue`, `timestampValue` (→ ISO string), `arrayValue` (including an empty `{}`), and nested `mapValue`. A decoded sample document parses with `AppState.fromJson`.
+- [ ] **Step 2: Run** `flutter test test/tool`. Expected: FAIL.
+- [ ] **Step 3: Implement** the decoder and the tool.
+- [ ] **Step 4: Run** `flutter test test/tool`. Expected: PASS.
+- [ ] **Step 5: Backups (needs the developer's `gcloud` login; ask before running).** Export both real users to `~/kotrana-backups/<date>/<uid>.json`, outside the repo and never committed. Check that each parses with `AppState.fromJson` and that the exercise/routine/session counts are non-zero.
+- [ ] **Step 6: Write `docs/icloud-migration-device-test.md`.** Include the spec's device-test steps (backups first; use a test Apple ID, not the developer's), plus these manual steps:
+  1. Create the iCloud container in the Developer portal and enable iCloud (CloudKit) on `dev.mamy-r.kotrana`.
+  2. Regenerate the match profiles (`bundle exec fastlane match appstore --force` and development).
+  3. After the first dev run, deploy the CloudKit schema to production.
+  4. Update the App Store Connect privacy label.
+  5. Ask both users to update every device.
+  6. Release N+1 cleanup list, from the spec.
+- [ ] **Step 7: Commit** `feat: add Firestore export tool and device test checklist`
 
 ### Task 1: `AppState.modifiedAt` and the conflict rule
 
@@ -40,19 +68,36 @@
 - Test: `test/models/app_state_test.dart`, `test/data/sync/resolve_app_state_test.dart`
 
 **Interfaces:**
-- Produces: `AppState.modifiedAt` (DateTime, UTC); `static final DateTime AppState.epoch`; `bool get AppState.isNeverWritten` (`modifiedAt == epoch`); `copyWith({DateTime? modifiedAt})`; `enum ResolvedSide { local, remote }`; `ResolvedSide resolveAppState({required AppState local, required AppState remote, required bool initialFetchDone})`.
+- Produces:
+  - `AppState.modifiedAt` (DateTime, UTC); `static final DateTime AppState.epoch`; `bool get AppState.isNeverWritten` (`modifiedAt == epoch`)
+  - `AppState.legacyFirebaseUid` (String?)
+  - `copyWith({DateTime? modifiedAt, String? legacyFirebaseUid})`
+  - `enum SyncDecision { keepLocalNoop, pushLocal, takeRemote }`
+  - `SyncDecision resolveAppState({required AppState local, required AppState? remote, required String? remoteTag, required String? lastSyncedTag, required bool localDirty})`
 
 - [ ] **Step 1: Write the failing tests**
   - `app_state_test.dart`: `'modifiedAt round-trips through JSON'` (a UTC time survives `toJson`/`fromJson`, and `toJson()['modifiedAt']` is an ISO string); `'old JSON without modifiedAt parses as epoch'` (`isNeverWritten` is true); `AppState.empty().isNeverWritten` is true.
   - `resolve_app_state_test.dart`:
-    - newer local → `local`; newer remote → `remote`; equal timestamps → `remote`
-    - local `isNeverWritten` vs. written remote → `remote`; written local vs. never-written remote → `local`
-    - `initialFetchDone: false` with a written remote → `remote` even when local is newer
-    - a cleared state (empty exercises, newer `modifiedAt`) beats an older full state → `local`
+    - no remote, local written → `pushLocal`; no remote, local never written → `keepLocalNoop`
+    - remote tag == last synced, dirty → `pushLocal`; clean → `keepLocalNoop`
+    - never synced (`lastSyncedTag == null`), remote exists, local newer and dirty → `takeRemote`
+    - remote changed, local clean but with a newer `modifiedAt` → `takeRemote`
+    - remote changed, local dirty: newer local → `pushLocal`, newer remote → `takeRemote`, equal → `takeRemote`
+    - local `legacyFirebaseUid: 'u1'`, never synced, remote without uid (or `'u2'`) → `pushLocal`; remote with `'u1'` → `takeRemote`
+    - written local vs. never-written remote → `pushLocal`
+    - a cleared state (dirty, newer) vs. an older full remote → `pushLocal`
+    - `legacyFirebaseUid` round-trips through JSON
 - [ ] **Step 2: Run** `flutter test test/models/app_state_test.dart test/data/sync/resolve_app_state_test.dart`. Expected: FAIL (missing members).
-- [ ] **Step 3: Implement.** Add the field (constructor default `epoch`), JSON (`modifiedAt.toUtc().toIso8601String()` and `DateTime.parse(...).toUtc()`), `copyWith`, and `resolveAppState`. Rule order: `!initialFetchDone` → remote; `remote.isNeverWritten` → local; `local.isNeverWritten` → remote; `local.modifiedAt.isAfter(remote.modifiedAt)` → local, else remote. `AppState.epoch` must be usable as a const default: use a `static final` and make the constructor param nullable (`DateTime? modifiedAt`), assigning `modifiedAt ?? epoch` in an initializer list, since `DateTime` can't be const.
+- [ ] **Step 3: Implement.** Add the field (constructor default `epoch`), JSON (`modifiedAt.toUtc().toIso8601String()` and `DateTime.parse(...).toUtc()`), `copyWith`, and `resolveAppState`. Rule order (matches the spec):
+    1. no remote → push if written, else noop
+    2. legacy-origin rule
+    3. never-written guards
+    4. tag unchanged → push if dirty, else noop
+    5. never synced → take remote
+    6. local clean → take remote
+    7. both changed → newer `modifiedAt` wins, ties to remote `AppState.epoch` must be usable as a const default: use a `static final` and make the constructor param nullable (`DateTime? modifiedAt`), assigning `modifiedAt ?? epoch` in an initializer list, since `DateTime` can't be const.
 - [ ] **Step 4: Run** the same tests, then `flutter test`. Expected: PASS (no other test depends on `AppState` const-ness; fix any that does).
-- [ ] **Step 5: Commit** `feat: add AppState.modifiedAt and last-writer-wins resolver`
+- [ ] **Step 5: Commit** `feat: add AppState.modifiedAt and sync resolver`
 
 ### Task 2: Controller stamping and the sync hook
 
@@ -94,14 +139,17 @@
   - `class CloudConflict implements Exception { final CloudSnapshot server; }`
   - `abstract class CloudStore { Future<CloudAccountStatus> accountStatus(); Future<CloudSnapshot?> fetch(); Future<String> save(String json, {String? changeTag}); }`. `save` returns the new change tag or throws `CloudConflict`.
   - `sealed class SyncStatus` with `SyncIdle`, `SyncInProgress`, `SyncUpToDate(DateTime at)`, `SyncICloudUnavailable`, `SyncError(String message)`
-  - `class ICloudSyncService implements SyncHook`, constructed with `{required CloudStore store, required SharedPreferences prefs, required AppState Function() readLocal, required void Function(AppState) applyRemote, DateTime Function()? clock, Duration debounce = const Duration(seconds: 2)}`. Methods: `Future<void> pull()`, `Future<void> pushNow()`, `void localStateChanged()` (debounced `pushNow`), `ValueListenable<SyncStatus> get status`, `bool get initialFetchDone`, `void dispose()`.
+  - `class ICloudSyncService implements SyncHook`, constructed with `{required CloudStore store, required SharedPreferences prefs, required AppState Function() readLocal, required void Function(AppState) applyRemote, DateTime Function()? clock, Duration debounce = const Duration(seconds: 2)}`. Methods: `Future<void> pull()`, `Future<void> pushNow()`, `void localStateChanged()` (sets `icloud_local_dirty` true, then a debounced `pushNow`), `ValueListenable<SyncStatus> get status`, `void dispose()`.
+  - Persists `icloud_last_synced_tag` after every successful fetch-and-apply or save. Clears `icloud_local_dirty` after a successful save, or after taking remote.
 
 - [ ] **Step 1: Write `FakeCloudStore`**, an in-memory record with an incrementing change tag. It supports `accountStatusResult`, `failNextSaveWith(Object)`, and `externalWrite(String json)`; the last simulates another device and bumps the tag.
 - [ ] **Step 2: Write the failing tests**, using `fakeAsync` for debounce:
   - `'pull with no record and local written pushes local'`
-  - `'pull applies remote when remote is newer'` (`applyRemote` is called with the remote state, and `status` is `SyncUpToDate`)
-  - `'pull pushes when local is newer'` (Review Focus 2: the remote ends with the local JSON)
-  - `'first successful pull marks icloud_initial_fetch_done and remote wins even if local newer'` (Review Focus 4)
+  - `'pull takes remote when remote changed and local clean'` (`applyRemote` is called, `status` is `SyncUpToDate`, and the tag is persisted)
+  - `'stale clean device with newer modifiedAt still takes remote'` (Review Focus 4)
+  - `'dirty flag survives restart and next pull pushes'` (Review Focus 2: new service instance on the same prefs; the remote ends with the local JSON)
+  - `'never-synced device takes remote even if dirty and newer'` (Review Focus 4)
+  - `'legacy-migrated local beats unrelated remote on first pull'` (Review Focus 6)
   - `'localStateChanged debounces multiple edits into one save'`
   - `'conflict where local is newer retries with server tag and succeeds'`
   - `'conflict where server is newer applies server state and stops'`
@@ -118,7 +166,7 @@
 
 **Files:**
 - Create: `ios/Runner/CloudKitStore.swift`, `lib/src/features/sync/cloudkit_store.dart`
-- Modify: `ios/Runner/AppDelegate.swift`, `ios/Runner/Runner.entitlements`, `ios/Runner/Info.plist`, `ios/Runner.xcodeproj/project.pbxproj` (add the Swift file to the Runner target), `test/core/release_ios_metadata_test.dart`
+- Modify: `ios/Runner/AppDelegate.swift`, `ios/Runner/Runner.entitlements`, `ios/Runner/Info.plist`, `ios/Runner.xcodeproj/project.pbxproj` (add the Swift file to the Runner target with a one-off `xcodeproj` gem script run via `bundle exec ruby`, not a hand edit), `test/core/release_ios_metadata_test.dart`
 - Test: `test/features/sync/cloudkit_store_test.dart`
 
 **Interfaces:**
@@ -164,17 +212,19 @@
 - Consumes: `CloudStore` and `CloudSnapshot` (Task 3); `AppState` (Task 1).
 - Produces:
   - `abstract class LegacyCloudSource { Future<void> initialize(); Future<bool> hasSignedInUser(); Future<AppState> fetchState(); Future<void> signOut(); }`
+  - `LegacyCloudSource` also has `Future<String> currentUid()`.
   - `class FirebaseLegacyCloudSource implements LegacyCloudSource`. It wraps `Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform)`, `FirebaseAuth.instance`, and a `users/{uid}/data/state` read with `GetOptions(source: Source.server)`, a 20 s timeout, and a missing doc → `AppState.empty()`.
   - `enum LegacyMigrationOutcome { notNeeded, migrated, usedICloud, failed }`
   - `Future<({LegacyMigrationOutcome outcome, AppState state})> runLegacyMigration({required SharedPreferences prefs, required LegacyCloudSource legacy, required CloudStore cloud, required AppState local, required DateTime Function() clock})`. It reads and writes the `legacy_firestore_migration_v1` flag itself.
 
 - [ ] **Step 1: Write the failing tests**, using a fake legacy source and `FakeCloudStore`:
   - `'flag already done → notNeeded, legacy untouched'`
-  - `'no signed-in user → notNeeded and flag set'`
+  - `'no signed-in user → notNeeded and flag NOT set'`
   - `'initialize throws → failed, flag not set, not signed out'`
   - `'signed in, fetch throws → failed, flag not set, not signed out'`
-  - `'signed in, no iCloud record → migrated, state = legacy stamped with clock(), flag set, signed out'`
-  - `'signed in, iCloud record exists → usedICloud, state = iCloud state, flag set, signed out'`
+  - `'signed in, no iCloud record → migrated, state = legacy with legacyFirebaseUid = uid and modifiedAt = clock(), flag set, signed out'`
+  - `'signed in, iCloud record with same legacyFirebaseUid → usedICloud, state = iCloud state, flag set, signed out'`
+  - `'signed in, unrelated iCloud record → migrated with Firestore data'` (Review Focus 6)
   - `'signed in, iCloud unavailable → treated as no record (migrated)'`
 - [ ] **Step 2: Run** `flutter test test/features/migration/legacy_migration_test.dart`. Expected: FAIL.
 - [ ] **Step 3: Implement both files.** The caller saves the returned state; the function doesn't write local storage.
@@ -205,12 +255,12 @@
     - `restoringData` "Restoring your training data…" / "Restauration de vos données d'entraînement…"
     - `restoreFailed` "Couldn't reach your old account. Check your connection and retry." / "Impossible de joindre votre ancien compte. Vérifiez votre connexion et réessayez."
     - `retry` "Retry" / "Réessayer" (reuse it if it already exists)
-  - A successful bootstrap iCloud fetch sets `icloud_initial_fetch_done`, and its state goes through `resolveAppState` like a pull.
+  - A successful bootstrap iCloud fetch goes through `resolveAppState` like a pull and persists `icloud_last_synced_tag` when it takes remote.
 
 - [ ] **Step 1: Write the failing tests** (`app_bootstrap_test.dart`, with mock SharedPreferences, `FakeCloudStore` and fake legacy):
-  - `'fresh install, iCloud has data → initialState is iCloud data, initial fetch flag set'`
+  - `'fresh install, iCloud has data → initialState is iCloud data, icloud_last_synced_tag persisted'`
   - `'fresh install, iCloud empty → initialState never written (onboarding)'`
-  - `'fresh install, fetch exceeds timeout → continues with local, flag not set'`
+  - `'fresh install, fetch exceeds timeout → continues with local, no synced tag'`
   - `'existing local data loads without waiting on iCloud'` (the store's fetch is never called during bootstrap)
   - `'legacy migrated → state saved to local storage'`
   - `'legacy failed with empty local → legacyRestoreRequired true'` (Review Focus 5)
@@ -286,7 +336,7 @@
 - Modify:
   - `lib/src/core/external_url_opener.dart` and `rest_timer_notification_service.dart`: drop conditional imports and export the platform/stub file directly
   - `lib/src/features/watch/watch_sync_service.dart`, `lib/src/features/live_activity/workout_live_activity_service.dart`, `lib/src/features/workout/active_workout_screen.dart`: drop `kIsWeb` checks
-  - `pubspec.yaml`: remove `google_sign_in`, `sign_in_with_apple`, `web`; keep `firebase_core`, `firebase_auth`, `cloud_firestore` for migration
+  - `pubspec.yaml`: remove `google_sign_in`, `sign_in_with_apple`, `web`, the `flutter_launcher_icons` `web:` block and `flutter_native_splash` `web: true`; change the description to drop "and the web"; keep `firebase_core`, `firebase_auth`, `cloud_firestore` for migration
   - `firebase.json`: `hosting.public` = `site`; remove the `**` → `/index.html` rewrite and the `emulators` block
   - `.github/workflows/firebase-deploy.yml`: no Flutter steps, trigger only on `site/**` and `firebase.json`
   - `.github/workflows/pr-checks.yml`: delete the `e2e` job
@@ -305,24 +355,3 @@
 - [ ] **Step 5: Run** `flutter pub get && flutter analyze --no-fatal-infos && flutter test && (cd ios && pod install) && flutter build ios --release --no-codesign`. Expected: no analyzer errors, all tests pass, and the build succeeds.
 - [ ] **Step 6: Commit** `chore: remove sign-in, web app and review-account tooling`
 
-### Task 10: Fallback export tool and device test checklist
-
-**Files:**
-- Create: `tool/export_user_state.dart`, `docs/icloud-migration-device-test.md`
-- Test: `test/tool/firestore_value_decoder_test.dart`, after extracting `Object? decodeFirestoreValue(Map<String, dynamic>)` into `tool/firestore_value_decoder.dart`
-
-**Interfaces:**
-- Produces: `dart run tool/export_user_state.dart --uid <uid> [--out file.json]`. It reads `KOTRANA_FIREBASE_ACCESS_TOKEN`, the same way `verify_release_access.dart` did; port that pattern before Task 9 deletes the file, or copy it from git history. It GETs `https://firestore.googleapis.com/v1/projects/myappv4/databases/(default)/documents/users/<uid>/data/state` and writes plain JSON that `AppState.fromJson` accepts.
-
-- [ ] **Step 1: Write the failing decoder test.** It covers `stringValue`, `integerValue` (string → int), `doubleValue`, `booleanValue`, `nullValue`, `timestampValue` (→ ISO string), `arrayValue` (including an empty `{}`), and nested `mapValue`. A decoded sample document parses with `AppState.fromJson`.
-- [ ] **Step 2: Run** it. Expected: FAIL.
-- [ ] **Step 3: Implement** the decoder and the tool.
-- [ ] **Step 4: Write `docs/icloud-migration-device-test.md`.** Include the spec's five device-test steps, plus these manual steps:
-  1. Create the iCloud container in the Developer portal and enable iCloud (CloudKit) on `dev.mamy-r.kotrana`.
-  2. Regenerate the match profiles (`bundle exec fastlane match appstore --force` and development).
-  3. After the first dev run, deploy the CloudKit schema to production.
-  4. Update the App Store Connect privacy label.
-  5. Ask both users to update every device.
-  6. Release N+1 cleanup list, from the spec.
-- [ ] **Step 5: Run** `flutter test test/tool`. Expected: PASS.
-- [ ] **Step 6: Commit** `feat: add Firestore export fallback and device test checklist`

@@ -54,15 +54,20 @@ The user picked option 1.
 - `modifiedAt` (DateTime, UTC, serialized as ISO 8601). Set by `AppStateController` on every local change, including "Clear data". Missing in old JSON → epoch. Epoch means "never written on this device" (fresh install) and is what the empty-state guard checks.
 - It round-trips through `toJson`/`fromJson`, and old JSON stays readable.
 
-### Conflict rule (pure Dart function `resolveAppState(local, remote)`)
+### Conflict rule (pure Dart function `resolveAppState`)
 
-The user confirmed that two devices are never used at the same time, so whole-state last-writer-wins is enough:
+The user confirmed that two devices are never used at the same time. Each device persists `icloud_last_synced_tag` (the CloudKit change tag it last fetched or saved) and `icloud_local_dirty` (local edits not yet pushed). On every fetch:
 
-- The state with the newer `modifiedAt` wins entirely.
-- Never-written guard: a state with `modifiedAt == epoch` (fresh install, never written on this device) never wins over a written one. A deliberately cleared state has a real `modifiedAt`, so "Clear data" propagates to every device: it clears everywhere.
-- Initial-fetch rule: until this device has completed one successful iCloud fetch (persisted flag `icloud_initial_fetch_done`), an existing remote record wins regardless of timestamps. This stops a device that onboarded offline on first launch from overwriting real iCloud data. *(Planning call.)*
-- Accepted limitation: if a device edits while offline and another device also edits before the first one reconnects, the older of the two edits is lost. This is out of scope given the no-simultaneous-use assumption.
-- Unit tested: newer wins either way, epoch never wins, equal timestamps keep the remote copy (stable), and a cleared state propagates.
+- No remote record: push if local was ever written.
+- Remote tag == last synced tag (remote unchanged): push if dirty.
+- Legacy-origin rule: if local carries `legacyFirebaseUid` and has never synced, and the remote does not carry the same `legacyFirebaseUid`, local wins. Firestore data is never discarded for an unrelated iCloud record (for example a test account's data under the same Apple ID).
+- Never synced on this device (no last synced tag), remote exists: remote wins. This covers a second device that onboarded offline. *(Planning call.)*
+- Remote changed and local clean: remote wins. A stale device never overwrites newer data just because something on it stamped `modifiedAt`.
+- Remote changed and local dirty (both changed, which shouldn't happen given no simultaneous use): the newer `modifiedAt` wins whole.
+- Never-written guard: a state with `modifiedAt == epoch` never wins over a written one.
+- Unit tested for every branch above.
+
+`AppState` gains `legacyFirebaseUid` (String?, set only by the legacy migration).
 
 ### Storage layers
 
@@ -96,11 +101,11 @@ The `FirebaseAuth` field leaves `AppBootstrapResult`. `authServiceProvider` is d
 Wrapped behind an interface `LegacyCloudSource { Future<bool> hasSignedInUser(); Future<AppState?> fetchState(); Future<void> signOut(); }`, with a Firebase implementation and a fake for tests.
 
 - Runs only when the SharedPreferences flag `legacy_firestore_migration_v1` is not `done`.
-- If there is no signed-in Firebase user: mark `done` and continue. Only the invited users ever had cloud data, and anyone else had nothing to keep. A Firebase *init* failure is treated like a fetch failure (below), not as "done". Today's bootstrap deletes the local copy after uploading it, so Firestore is the only copy. *(Builder-check call.)*
+- If there is no signed-in Firebase user: skip without marking `done` (a background launch from the Watch could read the keychain as empty), and continue. Only the invited users ever had cloud data, and anyone else had nothing to keep. A Firebase *init* failure is treated like a fetch failure (below), not as "done". Today's bootstrap deletes the local copy after uploading it, so Firestore is the only copy. *(Builder-check call.)*
 - If a user is signed in: fetch the Firestore doc, using a cache-bypassing read (`GetOptions(source: Source.server)`) with a timeout.
   - Success: first fetch the iCloud record (if iCloud is available).
-    - If an iCloud record exists, another device of this user already migrated. Use the iCloud data and ignore the stale Firestore copy.
-    - If there is no iCloud record (first device to migrate, or iCloud off), stamp the legacy state's `modifiedAt` as now so it wins over the untouched local state.
+    - If the iCloud record carries `legacyFirebaseUid` equal to this Firebase uid, another device of this user already migrated. Use the iCloud data and ignore the stale Firestore copy.
+    - Otherwise (no record, an unrelated record, or iCloud off), use the Firestore state with `legacyFirebaseUid` = uid and `modifiedAt` = now. The legacy-origin rule makes it win the first sync.
     - Save locally (sync pushes it to iCloud), mark `done`, sign out of Firebase. *(Builder-check call: safe whether a user has one device or several.)* The Firestore document is not deleted. It stays as a backup until Firebase is removed.
   - Failure (offline, timeout, permission): do not mark done and do not sign out. If local state is non-empty, continue with it and retry on the next launch. If local state is empty, show a blocking "Restoring your training data… / Retry" screen instead of onboarding, so the user does not onboard over their real data.
 - Fallback for a user whose Firebase session is gone: `tool/export_user_state.dart` (service account, run by the developer) dumps their Firestore doc to JSON. A hidden "Import data from file" action in Settings (long-press on the version label), present in release builds of N, replaces the local state with it and stamps `modifiedAt` as now. It needs no reinstall through Xcode. *(Builder-check call.)*
@@ -134,6 +139,8 @@ Wrapped behind an interface `LegacyCloudSource { Future<bool> hasSignedInUser();
 - **Unit:** conflict rule; `AppState` JSON round-trip with `modifiedAt` and old JSON; `SyncedAppStateRepository` with a fake cloud store (push, conflict where local wins / server wins, pull on resume, iCloud unavailable); migration with a fake `LegacyCloudSource` (no user, user + success, user + failure keeps retrying and blocks onboarding, already done, local data present at migration time).
 - **Widget:** onboarding has no sign-in controls and always shows profile steps; Settings shows the sync section and no account actions.
 - **Device test (documented checklist in `docs/`), required before release:**
+  0. Before anything ships, export both real users' Firestore documents with the export tool as backups, and check they parse with `AppState.fromJson`.
+  Use a test Apple ID (not the developer's own) on the test devices, so no test record lands in a real user's iCloud.
   1. Install the current App Store/TestFlight build on a test iPhone and sign in with a test invited account that has data.
   2. Update to the new build (TestFlight or Xcode over the top, without deleting the app).
   3. Verify all routines, exercises and history are present, Firebase is signed out, and the record exists in the CloudKit Console (development).
