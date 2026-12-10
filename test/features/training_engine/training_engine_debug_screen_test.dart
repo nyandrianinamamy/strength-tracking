@@ -20,7 +20,7 @@ Widget _buildDebugScreenApp({
   TrainingEngineStateRepository? trainingEngineRepository,
 }) {
   final initialState =
-      appState ?? const AppState(exercises: [], routines: [], sessions: []);
+      appState ?? AppState(exercises: [], routines: [], sessions: []);
 
   return ProviderScope(
     overrides: [

@@ -264,7 +264,7 @@ void main() {
   test(
     'engine suggestion provider returns null with no ingested sessions',
     () async {
-      final initialState = const AppState(
+      final initialState = AppState(
         exercises: [],
         routines: [],
         routineGroups: [],

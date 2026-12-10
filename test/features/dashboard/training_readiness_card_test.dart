@@ -37,20 +37,17 @@ class _FakeHealthKitDataSource extends HealthKitDataSource {
 }
 
 Widget _buildTestApp({
-  AppState initialState = const AppState(
-    exercises: [],
-    routines: [],
-    sessions: [],
-  ),
+  AppState? initialState,
   TrainingEngineStateRepository? engineRepository,
   HealthKitDataSource healthKit = const _FakeHealthKitDataSource(),
 }) {
+  final resolvedState = initialState ?? AppState.empty();
   return ProviderScope(
     overrides: [
       appStateRepositoryProvider.overrideWithValue(
-        MemoryAppStateRepository(initialState: initialState),
+        MemoryAppStateRepository(initialState: resolvedState),
       ),
-      initialAppStateProvider.overrideWithValue(initialState),
+      initialAppStateProvider.overrideWithValue(resolvedState),
       trainingEngineStateRepositoryProvider.overrideWithValue(
         engineRepository ?? MemoryTrainingEngineStateRepository(),
       ),

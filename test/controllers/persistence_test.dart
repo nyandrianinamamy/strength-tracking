@@ -36,7 +36,7 @@ void main() {
       await repository.deleteUserData();
 
       final loaded = await repository.load();
-      expect(loaded, AppState.empty());
+      expect(loaded.toJson(), AppState.empty().toJson());
     },
   );
 
@@ -47,6 +47,6 @@ void main() {
 
     await repository.deleteUserData();
 
-    expect(repository.state, AppState.empty());
+    expect(repository.state.toJson(), AppState.empty().toJson());
   });
 }
