@@ -20,9 +20,32 @@ void main() {
         entitlements,
         isNot(contains('com.apple.developer.healthkit.background-delivery')),
       );
-      expect(entitlements, contains('com.apple.developer.applesignin'));
+      expect(entitlements, isNot(contains('com.apple.developer.applesignin')));
     },
   );
+
+  test('Runner entitlement enables CloudKit with the Kotrana container', () {
+    final entitlements = File(
+      'ios/Runner/Runner.entitlements',
+    ).readAsStringSync();
+
+    expect(
+      entitlements,
+      contains('com.apple.developer.icloud-container-identifiers'),
+    );
+    expect(
+      entitlements,
+      contains('<string>iCloud.dev.mamy-r.kotrana</string>'),
+    );
+    expect(entitlements, contains('com.apple.developer.icloud-services'));
+    expect(entitlements, contains('<string>CloudKit</string>'));
+  });
+
+  test('Runner Info.plist drops the Google sign-in URL scheme', () {
+    final info = File('ios/Runner/Info.plist').readAsStringSync();
+
+    expect(info, isNot(contains('com.googleusercontent.apps')));
+  });
 
   test(
     'Watch entitlement keeps HealthKit but removes clinical/background access',

@@ -3,6 +3,8 @@ import UIKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate {
+  private let cloudKitStore = CloudKitStore()
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -33,6 +35,9 @@ import UIKit
           result(opened)
         }
       }
+    }
+    if let registrar = registrar(forPlugin: "KotranaCloudKit") {
+      cloudKitStore.register(with: registrar.messenger())
     }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
