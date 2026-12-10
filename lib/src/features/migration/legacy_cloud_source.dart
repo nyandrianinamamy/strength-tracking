@@ -15,8 +15,8 @@ abstract class LegacyCloudSource {
   Future<String> currentUid();
 
   /// Reads the signed-in user's state from the server, bypassing any cache.
-  /// Returns [AppState.empty] when the user has no stored document.
-  Future<AppState> fetchState();
+  /// Returns null when the user has no stored document.
+  Future<AppState?> fetchState();
 
   Future<void> signOut();
 }
@@ -46,7 +46,7 @@ class FirebaseLegacyCloudSource implements LegacyCloudSource {
   }
 
   @override
-  Future<AppState> fetchState() async {
+  Future<AppState?> fetchState() async {
     final uid = await currentUid();
     final snapshot = await FirebaseFirestore.instance
         .collection('users')
@@ -57,7 +57,7 @@ class FirebaseLegacyCloudSource implements LegacyCloudSource {
         .timeout(_fetchTimeout);
     final data = snapshot.data();
     if (!snapshot.exists || data == null) {
-      return AppState.empty();
+      return null;
     }
     return AppState.fromJson(data);
   }

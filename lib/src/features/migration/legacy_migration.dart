@@ -11,26 +11,30 @@ const _legacyMigrationDone = 'done';
 
 enum LegacyMigrationOutcome { notNeeded, migrated, usedICloud, failed }
 
+const _iCloudCheckTimeout = Duration(seconds: 10);
+
 /// One-time copy of the Firestore state into local storage.
 ///
-/// Returns the state the caller must save locally. For [notNeeded] and
-/// [failed] that is [local], unchanged. The flag is set only after a
-/// successful Firestore read; a failure leaves the user signed in so the next
-/// launch retries. This function never writes local AppState storage, iCloud
-/// or Firestore.
+/// On [migrated] or [usedICloud] the new state is passed to [saveLocal] and
+/// returned. Only after [saveLocal] completes is the flag set and the user
+/// signed out of Firebase, so a crash before then retries on the next launch.
+/// For [notNeeded] and [failed] the returned state is [local], unchanged.
+/// A failure leaves the flag unset and the user signed in. This function
+/// never writes iCloud or Firestore.
 Future<({LegacyMigrationOutcome outcome, AppState state})> runLegacyMigration({
   required SharedPreferences prefs,
   required LegacyCloudSource legacy,
   required CloudStore cloud,
   required AppState local,
   required DateTime Function() clock,
+  required Future<void> Function(AppState state) saveLocal,
 }) async {
   if (prefs.getString(legacyMigrationFlagKey) == _legacyMigrationDone) {
     return (outcome: LegacyMigrationOutcome.notNeeded, state: local);
   }
 
   final String uid;
-  final AppState firestoreState;
+  final AppState? firestoreState;
   try {
     await legacy.initialize();
     if (!await legacy.hasSignedInUser()) {
@@ -42,6 +46,12 @@ Future<({LegacyMigrationOutcome outcome, AppState state})> runLegacyMigration({
   } catch (e) {
     debugPrint('Legacy migration: Firestore read failed, will retry: $e');
     return (outcome: LegacyMigrationOutcome.failed, state: local);
+  }
+
+  if (firestoreState == null) {
+    // No Firestore document: nothing to migrate.
+    await _finish(prefs, legacy);
+    return (outcome: LegacyMigrationOutcome.notNeeded, state: local);
   }
 
   final iCloudState = await _iCloudStateMigratedBy(cloud, uid);
@@ -59,30 +69,48 @@ Future<({LegacyMigrationOutcome outcome, AppState state})> runLegacyMigration({
     );
   }
 
+  try {
+    await saveLocal(state);
+  } catch (e) {
+    debugPrint('Legacy migration: local save failed, will retry: $e');
+    return (outcome: LegacyMigrationOutcome.failed, state: local);
+  }
+
+  await _finish(prefs, legacy);
+  return (outcome: outcome, state: state);
+}
+
+/// Marks the migration done, then signs out of Firebase. A sign-out error is
+/// logged and ignored because the flag is already set.
+Future<void> _finish(SharedPreferences prefs, LegacyCloudSource legacy) async {
   await prefs.setString(legacyMigrationFlagKey, _legacyMigrationDone);
   try {
     await legacy.signOut();
   } catch (e) {
     debugPrint('Legacy migration: Firebase sign-out failed: $e');
   }
-  return (outcome: outcome, state: state);
 }
 
 /// The iCloud state if another device of the same Firebase user already
-/// migrated it, otherwise null. Any iCloud error counts as no record.
+/// migrated it, otherwise null. Any iCloud error, or no answer within
+/// [_iCloudCheckTimeout], counts as no record.
 Future<AppState?> _iCloudStateMigratedBy(CloudStore cloud, String uid) async {
   try {
-    if (await cloud.accountStatus() != CloudAccountStatus.available) {
-      return null;
-    }
-    final snapshot = await cloud.fetch();
-    if (snapshot == null) return null;
-    final remote = AppState.fromJson(
-      jsonDecode(snapshot.json) as Map<String, dynamic>,
-    );
-    return remote.legacyFirebaseUid == uid ? remote : null;
+    return await _readICloudState(cloud, uid).timeout(_iCloudCheckTimeout);
   } catch (e) {
     debugPrint('Legacy migration: iCloud check failed, using Firestore: $e');
     return null;
   }
+}
+
+Future<AppState?> _readICloudState(CloudStore cloud, String uid) async {
+  if (await cloud.accountStatus() != CloudAccountStatus.available) {
+    return null;
+  }
+  final snapshot = await cloud.fetch();
+  if (snapshot == null) return null;
+  final remote = AppState.fromJson(
+    jsonDecode(snapshot.json) as Map<String, dynamic>,
+  );
+  return remote.legacyFirebaseUid == uid ? remote : null;
 }

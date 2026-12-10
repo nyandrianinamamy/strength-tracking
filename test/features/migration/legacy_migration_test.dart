@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
+
+import 'package:fake_async/fake_async.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -22,7 +25,9 @@ class FakeLegacyCloudSource implements LegacyCloudSource {
   }) : state = state ?? AppState.empty().copyWith(userName: 'Firestore user');
 
   bool signedIn;
-  AppState state;
+
+  /// Null means no Firestore document.
+  AppState? state;
   String uidValue;
   Object? initializeError;
   Object? fetchError;
@@ -34,6 +39,7 @@ class FakeLegacyCloudSource implements LegacyCloudSource {
   int fetchCount = 0;
   int signOutCount = 0;
   String? flagAtSignOut;
+  List<String>? callLog;
 
   @override
   Future<void> initialize() async {
@@ -52,7 +58,7 @@ class FakeLegacyCloudSource implements LegacyCloudSource {
   Future<String> currentUid() async => uidValue;
 
   @override
-  Future<AppState> fetchState() async {
+  Future<AppState?> fetchState() async {
     fetchCount++;
     final error = fetchError;
     if (error != null) throw error;
@@ -62,19 +68,23 @@ class FakeLegacyCloudSource implements LegacyCloudSource {
   @override
   Future<void> signOut() async {
     signOutCount++;
+    callLog?.add('signOut');
     flagAtSignOut = prefsToObserve?.getString(flagKey);
     final error = signOutError;
     if (error != null) throw error;
   }
 }
 
-/// [FakeCloudStore] whose reads can throw.
+/// [FakeCloudStore] whose reads can throw or never complete.
 class ThrowingCloudStore extends FakeCloudStore {
   Object? accountStatusError;
   Object? fetchError;
+  bool accountStatusHangs = false;
+  bool fetchHangs = false;
 
   @override
   Future<CloudAccountStatus> accountStatus() async {
+    if (accountStatusHangs) return Completer<CloudAccountStatus>().future;
     final error = accountStatusError;
     if (error != null) throw error;
     return super.accountStatus();
@@ -82,6 +92,10 @@ class ThrowingCloudStore extends FakeCloudStore {
 
   @override
   Future<CloudSnapshot?> fetch() async {
+    if (fetchHangs) {
+      fetchCount++;
+      return Completer<CloudSnapshot?>().future;
+    }
     final error = fetchError;
     if (error != null) {
       fetchCount++;
@@ -98,14 +112,32 @@ void main() {
   late FakeLegacyCloudSource legacy;
   late ThrowingCloudStore cloud;
   late AppState local;
+  late List<AppState> saved;
+  late List<String> callLog;
+  Object? saveLocalError;
+  String? flagAtSave;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     prefs = await SharedPreferences.getInstance();
-    legacy = FakeLegacyCloudSource()..prefsToObserve = prefs;
+    callLog = [];
+    legacy = FakeLegacyCloudSource()
+      ..prefsToObserve = prefs
+      ..callLog = callLog;
     cloud = ThrowingCloudStore();
     local = AppState.empty().copyWith(userName: 'Local user');
+    saved = [];
+    saveLocalError = null;
+    flagAtSave = null;
   });
+
+  Future<void> saveLocal(AppState state) async {
+    callLog.add('saveLocal');
+    flagAtSave = prefs.getString(flagKey);
+    final error = saveLocalError;
+    if (error != null) throw error;
+    saved.add(state);
+  }
 
   Future<({LegacyMigrationOutcome outcome, AppState state})> run() =>
       runLegacyMigration(
@@ -114,6 +146,7 @@ void main() {
         cloud: cloud,
         local: local,
         clock: () => now,
+        saveLocal: saveLocal,
       );
 
   void expectMigrated(
@@ -126,6 +159,8 @@ void main() {
     expect(prefs.getString(flagKey), 'done');
     expect(legacy.signOutCount, 1);
     expect(cloud.saveCount, 0);
+    expect(saved, hasLength(1));
+    expect(identical(saved.single, result.state), isTrue);
   }
 
   void expectFailed(({LegacyMigrationOutcome outcome, AppState state}) result) {
@@ -134,6 +169,7 @@ void main() {
     expect(prefs.getString(flagKey), isNull);
     expect(legacy.signOutCount, 0);
     expect(cloud.saveCount, 0);
+    expect(saved, isEmpty);
   }
 
   test('flag already done → notNeeded, legacy untouched', () async {
@@ -149,6 +185,7 @@ void main() {
     expect(legacy.signOutCount, 0);
     expect(cloud.fetchCount, 0);
     expect(cloud.saveCount, 0);
+    expect(callLog, isEmpty);
   });
 
   test('no signed-in user → notNeeded and flag NOT set', () async {
@@ -162,6 +199,8 @@ void main() {
     expect(legacy.fetchCount, 0);
     expect(legacy.signOutCount, 0);
     expect(cloud.fetchCount, 0);
+    expect(cloud.saveCount, 0);
+    expect(callLog, isEmpty);
   });
 
   test('initialize throws → failed, flag not set, not signed out', () async {
@@ -173,15 +212,17 @@ void main() {
     expect(legacy.fetchCount, 0);
   });
 
-  test('signed in, fetch throws → failed, flag not set, not signed out',
-      () async {
-    legacy.fetchError = Exception('offline');
+  test(
+    'signed in, fetch throws → failed, flag not set, not signed out',
+    () async {
+      legacy.fetchError = Exception('offline');
 
-    final result = await run();
+      final result = await run();
 
-    expectFailed(result);
-    expect(cloud.fetchCount, 0);
-  });
+      expectFailed(result);
+      expect(cloud.fetchCount, 0);
+    },
+  );
 
   test('signed in, fetch throws a non-Exception error → failed', () async {
     legacy.fetchError = TypeError();
@@ -191,8 +232,7 @@ void main() {
     expectFailed(result);
   });
 
-  test(
-      'signed in, no iCloud record → migrated, state = legacy with '
+  test('signed in, no iCloud record → migrated, state = legacy with '
       'legacyFirebaseUid = uid and modifiedAt = clock(), flag set, '
       'signed out', () async {
     final result = await run();
@@ -203,13 +243,13 @@ void main() {
 
   test('migrated state is not isNeverWritten when Firestore JSON has no '
       'modifiedAt', () async {
-    final firestoreJson = AppState.empty()
-        .copyWith(userName: 'Firestore user')
-        .toJson()
-      ..remove('modifiedAt')
-      ..remove('legacyFirebaseUid');
-    legacy.state = AppState.fromJson(firestoreJson);
-    expect(legacy.state.isNeverWritten, isTrue);
+    final firestoreJson =
+        AppState.empty().copyWith(userName: 'Firestore user').toJson()
+          ..remove('modifiedAt')
+          ..remove('legacyFirebaseUid');
+    final firestoreState = AppState.fromJson(firestoreJson);
+    expect(firestoreState.isNeverWritten, isTrue);
+    legacy.state = firestoreState;
 
     final result = await run();
 
@@ -217,8 +257,7 @@ void main() {
     expect(result.state.isNeverWritten, isFalse);
   });
 
-  test(
-      'signed in, iCloud record with same legacyFirebaseUid → usedICloud, '
+  test('signed in, iCloud record with same legacyFirebaseUid → usedICloud, '
       'state = iCloud state, flag set, signed out', () async {
     final remote = AppState.empty().copyWith(
       userName: 'iCloud user',
@@ -235,49 +274,57 @@ void main() {
     expect(prefs.getString(flagKey), 'done');
     expect(legacy.signOutCount, 1);
     expect(cloud.saveCount, 0);
+    expect(saved, hasLength(1));
+    expect(saved.single.toJson(), remote.toJson());
   });
 
-  test('signed in, unrelated iCloud record → migrated with Firestore data',
-      () async {
-    cloud.externalWrite(
-      enc(
-        AppState.empty().copyWith(
-          userName: 'Someone else',
-          modifiedAt: iCloudTime,
-          legacyFirebaseUid: 'other-uid',
+  test(
+    'signed in, unrelated iCloud record → migrated with Firestore data',
+    () async {
+      cloud.externalWrite(
+        enc(
+          AppState.empty().copyWith(
+            userName: 'Someone else',
+            modifiedAt: iCloudTime,
+            legacyFirebaseUid: 'other-uid',
+          ),
         ),
-      ),
-    );
+      );
 
-    expectMigrated(await run());
-  });
+      expectMigrated(await run());
+    },
+  );
 
-  test('signed in, iCloud record without legacyFirebaseUid → migrated',
-      () async {
-    cloud.externalWrite(
-      enc(
-        AppState.empty().copyWith(
-          userName: 'Fresh iCloud',
-          modifiedAt: iCloudTime,
+  test(
+    'signed in, iCloud record without legacyFirebaseUid → migrated',
+    () async {
+      cloud.externalWrite(
+        enc(
+          AppState.empty().copyWith(
+            userName: 'Fresh iCloud',
+            modifiedAt: iCloudTime,
+          ),
         ),
-      ),
-    );
+      );
 
-    expectMigrated(await run());
-  });
+      expectMigrated(await run());
+    },
+  );
 
-  test('signed in, iCloud unavailable → treated as no record (migrated)',
-      () async {
-    cloud.accountStatusResult = CloudAccountStatus.noAccount;
-    cloud.externalWrite(
-      enc(AppState.empty().copyWith(legacyFirebaseUid: uid)),
-    );
+  test(
+    'signed in, iCloud unavailable → treated as no record (migrated)',
+    () async {
+      cloud.accountStatusResult = CloudAccountStatus.noAccount;
+      cloud.externalWrite(
+        enc(AppState.empty().copyWith(legacyFirebaseUid: uid)),
+      );
 
-    final result = await run();
+      final result = await run();
 
-    expectMigrated(result);
-    expect(cloud.fetchCount, 0);
-  });
+      expectMigrated(result);
+      expect(cloud.fetchCount, 0);
+    },
+  );
 
   test('signed in, unparseable iCloud record → migrated', () async {
     cloud.externalWrite('not json {');
@@ -285,8 +332,7 @@ void main() {
     expectMigrated(await run());
   });
 
-  test('signed in, iCloud record of the wrong JSON shape → migrated',
-      () async {
+  test('signed in, iCloud record of the wrong JSON shape → migrated', () async {
     cloud.externalWrite('[1, 2, 3]');
 
     expectMigrated(await run());
@@ -318,19 +364,90 @@ void main() {
     expectMigrated(result);
   });
 
-  test('missing Firestore doc (empty state) still migrates, stamped', () async {
-    // Documents current behavior: a signed-in user with no Firestore doc
-    // gets an empty state that carries the uid and a fresh modifiedAt.
-    legacy.state = AppState.empty();
+  test('no Firestore document → notNeeded, local kept, not saved, flag set, '
+      'signed out', () async {
+    legacy.state = null;
+    cloud.externalWrite(enc(AppState.empty().copyWith(legacyFirebaseUid: uid)));
 
     final result = await run();
 
-    expect(result.outcome, LegacyMigrationOutcome.migrated);
-    expect(result.state.userName, '');
-    expect(result.state.legacyFirebaseUid, uid);
-    expect(result.state.modifiedAt, now);
+    expect(result.outcome, LegacyMigrationOutcome.notNeeded);
+    expect(identical(result.state, local), isTrue);
+    expect(saved, isEmpty);
+    expect(callLog, ['signOut']);
     expect(prefs.getString(flagKey), 'done');
+    expect(legacy.flagAtSignOut, 'done');
+    expect(cloud.fetchCount, 0);
+    expect(cloud.saveCount, 0);
   });
+
+  test('saveLocal runs before the flag is set and before signOut', () async {
+    final result = await run();
+
+    expect(result.outcome, LegacyMigrationOutcome.migrated);
+    expect(callLog, ['saveLocal', 'signOut']);
+    expect(flagAtSave, isNull);
+    expect(legacy.flagAtSignOut, 'done');
+  });
+
+  test('saveLocal runs before the flag on the usedICloud path', () async {
+    cloud.externalWrite(
+      enc(
+        AppState.empty().copyWith(
+          modifiedAt: iCloudTime,
+          legacyFirebaseUid: uid,
+        ),
+      ),
+    );
+
+    final result = await run();
+
+    expect(result.outcome, LegacyMigrationOutcome.usedICloud);
+    expect(callLog, ['saveLocal', 'signOut']);
+    expect(flagAtSave, isNull);
+  });
+
+  test('saveLocal throws → failed, flag not set, not signed out', () async {
+    saveLocalError = Exception('disk full');
+
+    final result = await run();
+
+    expect(result.outcome, LegacyMigrationOutcome.failed);
+    expect(identical(result.state, local), isTrue);
+    expect(prefs.getString(flagKey), isNull);
+    expect(legacy.signOutCount, 0);
+    expect(callLog, ['saveLocal']);
+  });
+
+  test('saveLocal throws, then next run retries and migrates', () async {
+    saveLocalError = Exception('disk full');
+    await run();
+
+    saveLocalError = null;
+    expectMigrated(await run());
+  });
+
+  for (final hang in ['accountStatus', 'fetch']) {
+    test('iCloud $hang never completes → migrated after 10 s timeout', () {
+      fakeAsync((async) {
+        if (hang == 'accountStatus') {
+          cloud.accountStatusHangs = true;
+        } else {
+          cloud.fetchHangs = true;
+        }
+        ({LegacyMigrationOutcome outcome, AppState state})? result;
+        run().then((value) => result = value);
+
+        async.elapse(const Duration(milliseconds: 9900));
+        expect(result, isNull);
+        expect(saved, isEmpty);
+
+        async.elapse(const Duration(milliseconds: 200));
+        expect(result, isNotNull);
+        expectMigrated(result!);
+      });
+    });
+  }
 
   test('second run after success → notNeeded', () async {
     await run();
