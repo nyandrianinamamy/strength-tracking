@@ -2,7 +2,7 @@
 // ignore_for_file: type=lint
 import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
 import 'package:flutter/foundation.dart'
-    show defaultTargetPlatform, kIsWeb, TargetPlatform;
+    show defaultTargetPlatform, TargetPlatform;
 
 /// Default [FirebaseOptions] for use with your Firebase apps.
 ///
@@ -16,9 +16,6 @@ import 'package:flutter/foundation.dart'
 /// ```
 class DefaultFirebaseOptions {
   static FirebaseOptions get currentPlatform {
-    if (kIsWeb) {
-      return web;
-    }
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
         throw UnsupportedError(
@@ -48,16 +45,6 @@ class DefaultFirebaseOptions {
         );
     }
   }
-
-  static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyDyZ5pUeLVRJ8W60SVL2CRkmm98DvjLOFU',
-    appId: '1:642732716369:web:15b6cf99601ab04bc2a370',
-    messagingSenderId: '642732716369',
-    projectId: 'myappv4',
-    authDomain: 'myappv4.firebaseapp.com',
-    databaseURL: 'https://myappv4.firebaseio.com',
-    storageBucket: 'myappv4.firebasestorage.app',
-  );
 
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyAcjBZnkd14HSTDIblB9OrTu5X9xLyBECc',

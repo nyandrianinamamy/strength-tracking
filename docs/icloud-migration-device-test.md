@@ -28,6 +28,16 @@ Use a test Apple ID (not the developer's own) on the test devices, so no test re
 4. [ ] Install on a second device with the same Apple ID and verify the data arrives.
 5. [ ] Log a workout on device A, close it, open device B and verify the workout is there. Edit on B, return to A and verify.
 
+## Native CloudKit checks
+
+Run against the development CloudKit environment with a test Apple ID.
+
+1. [ ] First save with no `KotranaZone` zone: the zone is created and the `state` record is saved.
+2. [ ] Save with a stale change tag: the save is rejected as a conflict and the conflict rule resolves it.
+3. [ ] Delete the `state` record in the CloudKit Console, then save from the app: the record is created again.
+4. [ ] Fetch round-trip: the fetched `payload` matches the saved JSON and `schemaVersion` is `1`.
+5. [ ] Sign out of iCloud on the device: Settings shows that iCloud is off and data stays on this iPhone.
+
 ## Manual steps for the developer
 
 1. [ ] Create the iCloud container `iCloud.dev.mamy-r.kotrana` in the Apple Developer portal and enable iCloud (CloudKit) on `dev.mamy-r.kotrana`.

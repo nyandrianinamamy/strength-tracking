@@ -22,7 +22,7 @@ Future<void> main() async {
   final result = await initializeApp();
   final container = buildContainer(result);
 
-  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+  if (defaultTargetPlatform == TargetPlatform.iOS) {
     try {
       container.read(workoutLiveActivityServiceProvider).initialize();
     } catch (e) {

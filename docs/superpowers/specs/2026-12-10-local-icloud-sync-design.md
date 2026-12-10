@@ -116,7 +116,7 @@ Wrapped behind an interface `LegacyCloudSource { Future<bool> hasSignedInUser();
 
 - **Onboarding:** remove the invite-only text, the email/password fields and the Apple/Google buttons. Profile setup is always shown (the `showProfileSetup` flag goes away). The debug-only demo-data button stays.
 - **Router:** drop `hasSignedInUser`. Onboarding shows when `userName` is empty, as today.
-- **Settings:** the "Account" section becomes "iCloud sync": status line (up to date with time / syncing / iCloud is off, data stays on this iPhone / error with retry), plus a "Sync now" action. Remove sign-in, sign-out, switch-account and delete-account. Keep "Clear data" with its current behavior (it clears exercises, routines and groups, and keeps history and profile). The cleared state syncs to iCloud like any change, and the confirm copy says it applies on all devices. Keep "Clear workout history" and the legal links.
+- **Settings:** the "Account" section becomes "iCloud sync": status line (up to date with time / syncing / iCloud is off, data stays on this iPhone / error with retry), plus a "Sync now" action. Remove sign-in, sign-out, switch-account and delete-account. Keep "Clear data" with its current behavior (it clears exercises, routines, groups and workout history); the cleared state syncs to all devices and the confirm copy says so. Keep "Clear workout history" and the legal links.
 - **l10n:** remove unused auth strings and add the sync strings (en + fr).
 
 ### Removal of web and auth
