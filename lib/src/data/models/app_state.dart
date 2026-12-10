@@ -23,7 +23,7 @@ class AppState {
     this.healthKitEnabled = false,
     DateTime? modifiedAt,
     this.legacyFirebaseUid,
-  }) : modifiedAt = modifiedAt ?? epoch;
+  }) : modifiedAt = (modifiedAt ?? epoch).toUtc();
 
   static final DateTime epoch = DateTime.utc(1970);
 
@@ -161,7 +161,7 @@ class AppState {
       activeRoutineGroupId: json['activeRoutineGroupId'] as String?,
       healthKitEnabled: json['healthKitEnabled'] as bool? ?? false,
       modifiedAt: switch (json['modifiedAt']) {
-        final String value => DateTime.parse(value).toUtc(),
+        final String value => DateTime.tryParse(value)?.toUtc(),
         _ => null,
       },
       legacyFirebaseUid: json['legacyFirebaseUid'] as String?,

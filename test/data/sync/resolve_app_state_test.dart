@@ -168,4 +168,27 @@ void main() {
       SyncDecision.pushLocal,
     );
   });
+
+  test(
+    'never-written local, dirty, tag unchanged, written remote -> take remote',
+    () {
+      expect(
+        run(
+          local: AppState.empty(),
+          remote: state(t1),
+          remoteTag: 'a',
+          lastSyncedTag: 'a',
+          localDirty: true,
+        ),
+        SyncDecision.takeRemote,
+      );
+    },
+  );
+
+  test('null remoteTag is not tag-unchanged; clean local takes remote', () {
+    expect(
+      run(local: state(t2), remote: state(t1), lastSyncedTag: 'a'),
+      SyncDecision.takeRemote,
+    );
+  });
 }

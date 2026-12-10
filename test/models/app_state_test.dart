@@ -77,4 +77,22 @@ void main() {
     expect(state.copyWith(userName: 'x').legacyFirebaseUid, 'u1');
     expect(AppState.empty().legacyFirebaseUid, isNull);
   });
+
+  test('local-zone epoch instant is never written', () {
+    final state = AppState(
+      exercises: const [],
+      routines: const [],
+      sessions: const [],
+      modifiedAt: AppState.epoch.toLocal(),
+    );
+
+    expect(state.isNeverWritten, isTrue);
+    expect(state.modifiedAt.isUtc, isTrue);
+  });
+
+  test('malformed modifiedAt falls back to epoch', () {
+    final json = AppState.empty().toJson()..['modifiedAt'] = 'not-a-date';
+
+    expect(AppState.fromJson(json).isNeverWritten, isTrue);
+  });
 }
