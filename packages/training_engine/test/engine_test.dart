@@ -697,7 +697,10 @@ void main() {
     test('ACWR-only tier after session ingestion', () {
       final engine = _engine();
       engine.ingestSession(_session());
-      final readiness = engine.computeReadiness();
+      // Query on the session's day so the result does not depend on today.
+      final readiness = engine.computeReadiness(
+        at: DateTime.utc(2026, 3, 1, 20),
+      );
       // Should have at least ACWR data now
       expect(readiness.tier, isNot(equals(ReadinessTier.cold)));
     });
