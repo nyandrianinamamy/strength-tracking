@@ -176,6 +176,27 @@ void main() {
     expect(legacy.signOutCount, 0);
   });
 
+  test('legacy failed, never-written local, unrelated iCloud record → no pull, '
+      'legacyRestoreRequired true, no synced tag', () async {
+    final prefs = await prefsWith({});
+    legacy = FakeLegacyCloudSource()..fetchError = Exception('offline');
+    cloud.externalWrite(
+      enc(
+        AppState.empty().copyWith(
+          userName: 'Unrelated',
+          modifiedAt: DateTime.utc(2026, 11, 1),
+        ),
+      ),
+    );
+
+    final result = await boot(prefs);
+
+    expect(cloud.fetchCount, 0);
+    expect(result.legacyRestoreRequired, isTrue);
+    expect(result.initialState.isNeverWritten, isTrue);
+    expect(prefs.getString(tagKey), isNull);
+  });
+
   test('legacy throwing from initialize counts as failed', () async {
     final prefs = await prefsWith({});
     legacy = FakeLegacyCloudSource()..initializeError = Exception('no init');

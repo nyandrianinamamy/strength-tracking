@@ -80,9 +80,10 @@ Future<AppBootstrapResult> initializeApp({
     saveLocal: repository.save,
   );
   state = migration.state;
-  final legacyApplied =
-      migration.outcome == LegacyMigrationOutcome.migrated ||
-      migration.outcome == LegacyMigrationOutcome.usedICloud;
+  // Wait for iCloud only when the migration produced nothing and did not
+  // fail. After a failure, taking an unrelated record would set the synced
+  // tag and turn off the legacy-origin rule for the later retry.
+  final waitForICloud = migration.outcome == LegacyMigrationOutcome.notNeeded;
 
   final pendingSaves = <Future<void>>[];
   final binding = SyncStateBinding(
@@ -104,7 +105,7 @@ Future<AppBootstrapResult> initializeApp({
     clock: now,
   );
 
-  if (state.isNeverWritten && !legacyApplied) {
+  if (state.isNeverWritten && waitForICloud) {
     // Fresh install: wait for iCloud so a second device does not onboard
     // over real data. pull() returns at once when iCloud is unavailable.
     try {
