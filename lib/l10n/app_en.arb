@@ -194,7 +194,7 @@
   "sampleDataLoaded": "Sample exercises & routines loaded",
   "clearData": "Clear Exercises & Routines",
   "clearDataTitle": "Clear Exercises & Routines?",
-  "clearDataConfirm": "This will delete all exercises and routines. Your workout history will be kept.",
+  "clearDataConfirm": "This will delete all exercises and routines on all your devices. Your workout history will be kept.",
   "clear": "Clear",
   "dataCleared": "Exercises & routines cleared",
   "forceUpdateApp": "Force Update App",
@@ -569,5 +569,15 @@
   "autoLabel": "Auto",
   "restoringData": "Restoring your training data…",
   "restoreFailed": "Couldn't reach your old account. Check your connection and retry.",
-  "retry": "Retry"
+  "retry": "Retry",
+  "iCloudSync": "iCloud sync",
+  "syncUpToDate": "Up to date · {time}",
+  "@syncUpToDate": { "placeholders": { "time": { "type": "String" } } },
+  "syncInProgress": "Syncing…",
+  "iCloudUnavailable": "iCloud is off. Your data stays on this iPhone.",
+  "syncFailed": "Sync failed",
+  "syncNow": "Sync now",
+  "importDataFromFile": "Import data from file",
+  "dataImported": "Data imported",
+  "importFailed": "Couldn't read this file."
 }

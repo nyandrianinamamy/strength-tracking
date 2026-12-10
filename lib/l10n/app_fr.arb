@@ -194,7 +194,7 @@
   "sampleDataLoaded": "Exercices et routines d'exemple chargés",
   "clearData": "Effacer exercices et routines",
   "clearDataTitle": "Effacer exercices et routines ?",
-  "clearDataConfirm": "Cela supprimera tous les exercices et routines. Votre historique sera conservé.",
+  "clearDataConfirm": "Cela supprimera tous les exercices et routines sur tous vos appareils. Votre historique d'entraînement sera conservé.",
   "clear": "Effacer",
   "dataCleared": "Exercices et routines effacés",
   "forceUpdateApp": "Forcer la mise à jour",
@@ -569,5 +569,14 @@
   "autoLabel": "Auto",
   "restoringData": "Restauration de vos données d'entraînement…",
   "restoreFailed": "Impossible de joindre votre ancien compte. Vérifiez votre connexion et réessayez.",
-  "retry": "Réessayer"
+  "retry": "Réessayer",
+  "iCloudSync": "Synchronisation iCloud",
+  "syncUpToDate": "À jour · {time}",
+  "syncInProgress": "Synchronisation…",
+  "iCloudUnavailable": "iCloud est désactivé. Vos données restent sur cet iPhone.",
+  "syncFailed": "Échec de la synchronisation",
+  "syncNow": "Synchroniser",
+  "importDataFromFile": "Importer des données depuis un fichier",
+  "dataImported": "Données importées",
+  "importFailed": "Impossible de lire ce fichier."
 }

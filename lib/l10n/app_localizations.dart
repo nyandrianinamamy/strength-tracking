@@ -1133,7 +1133,7 @@ abstract class AppLocalizations {
   /// No description provided for @clearDataConfirm.
   ///
   /// In en, this message translates to:
-  /// **'This will delete all exercises and routines. Your workout history will be kept.'**
+  /// **'This will delete all exercises and routines on all your devices. Your workout history will be kept.'**
   String get clearDataConfirm;
 
   /// No description provided for @clear.
@@ -3000,6 +3000,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Retry'**
   String get retry;
+
+  /// No description provided for @iCloudSync.
+  ///
+  /// In en, this message translates to:
+  /// **'iCloud sync'**
+  String get iCloudSync;
+
+  /// No description provided for @syncUpToDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to date · {time}'**
+  String syncUpToDate(String time);
+
+  /// No description provided for @syncInProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing…'**
+  String get syncInProgress;
+
+  /// No description provided for @iCloudUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'iCloud is off. Your data stays on this iPhone.'**
+  String get iCloudUnavailable;
+
+  /// No description provided for @syncFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync failed'**
+  String get syncFailed;
+
+  /// No description provided for @syncNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync now'**
+  String get syncNow;
+
+  /// No description provided for @importDataFromFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Import data from file'**
+  String get importDataFromFile;
+
+  /// No description provided for @dataImported.
+  ///
+  /// In en, this message translates to:
+  /// **'Data imported'**
+  String get dataImported;
+
+  /// No description provided for @importFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t read this file.'**
+  String get importFailed;
 }
 
 class _AppLocalizationsDelegate

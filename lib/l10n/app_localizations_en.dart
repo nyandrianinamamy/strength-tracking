@@ -555,7 +555,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get clearDataConfirm =>
-      'This will delete all exercises and routines. Your workout history will be kept.';
+      'This will delete all exercises and routines on all your devices. Your workout history will be kept.';
 
   @override
   String get clear => 'Clear';
@@ -1577,4 +1577,34 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get retry => 'Retry';
+
+  @override
+  String get iCloudSync => 'iCloud sync';
+
+  @override
+  String syncUpToDate(String time) {
+    return 'Up to date · $time';
+  }
+
+  @override
+  String get syncInProgress => 'Syncing…';
+
+  @override
+  String get iCloudUnavailable =>
+      'iCloud is off. Your data stays on this iPhone.';
+
+  @override
+  String get syncFailed => 'Sync failed';
+
+  @override
+  String get syncNow => 'Sync now';
+
+  @override
+  String get importDataFromFile => 'Import data from file';
+
+  @override
+  String get dataImported => 'Data imported';
+
+  @override
+  String get importFailed => 'Couldn\'t read this file.';
 }

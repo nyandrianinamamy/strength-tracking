@@ -557,7 +557,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get clearDataConfirm =>
-      'Cela supprimera tous les exercices et routines. Votre historique sera conservé.';
+      'Cela supprimera tous les exercices et routines sur tous vos appareils. Votre historique d\'entraînement sera conservé.';
 
   @override
   String get clear => 'Effacer';
@@ -1585,4 +1585,34 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get retry => 'Réessayer';
+
+  @override
+  String get iCloudSync => 'Synchronisation iCloud';
+
+  @override
+  String syncUpToDate(String time) {
+    return 'À jour · $time';
+  }
+
+  @override
+  String get syncInProgress => 'Synchronisation…';
+
+  @override
+  String get iCloudUnavailable =>
+      'iCloud est désactivé. Vos données restent sur cet iPhone.';
+
+  @override
+  String get syncFailed => 'Échec de la synchronisation';
+
+  @override
+  String get syncNow => 'Synchroniser';
+
+  @override
+  String get importDataFromFile => 'Importer des données depuis un fichier';
+
+  @override
+  String get dataImported => 'Données importées';
+
+  @override
+  String get importFailed => 'Impossible de lire ce fichier.';
 }
