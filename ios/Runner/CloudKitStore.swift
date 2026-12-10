@@ -5,12 +5,14 @@ import Foundation
 /// Stores the app state as a single CloudKit record and serves it to Dart
 /// over the `dev.mamy_r.kotrana/cloudkit` method channel.
 ///
-/// CloudKit work runs off the main thread; `lastRecord` is only touched on
-/// `queue`; replies to Flutter are sent on the main thread.
+/// CloudKit work runs off the main thread; `container` and `lastRecord` are
+/// only touched on `queue`; replies to Flutter are sent on the main thread.
+/// Asset files are read inside CloudKit callbacks, while they still exist.
 final class CloudKitStore {
   static let channelName = "dev.mamy_r.kotrana/cloudkit"
 
-  private let container = CKContainer(identifier: "iCloud.dev.mamy-r.kotrana")
+  /// Lazy so nothing CloudKit is created before the first channel call.
+  private lazy var container = CKContainer(identifier: "iCloud.dev.mamy-r.kotrana")
   private let zoneID = CKRecordZone.ID(
     zoneName: "KotranaZone", ownerName: CKCurrentUserDefaultName)
   private let queue = DispatchQueue(label: "dev.mamy_r.kotrana.cloudkit")
@@ -19,9 +21,11 @@ final class CloudKitStore {
   private var database: CKDatabase { container.privateCloudDatabase }
   private var recordID: CKRecord.ID { CKRecord.ID(recordName: "state", zoneID: zoneID) }
 
+  private typealias Snapshot = [String: String]
+
   private enum Resolved {
     case record(CKRecord)
-    case conflict(CKRecord)
+    case conflict(CKRecord, Snapshot?)
   }
 
   func register(with messenger: FlutterBinaryMessenger) {
@@ -70,33 +74,36 @@ final class CloudKitStore {
   // MARK: - fetch
 
   private func fetch(reply: @escaping (Any?) -> Void) {
-    fetchServerRecord { record, error in
+    fetchServerRecord { record, snapshot, error in
       if let error = error {
         reply(self.flutterError(error))
-      } else if let record = record {
-        reply(self.snapshot(of: record) ?? self.unreadablePayloadError())
+      } else if record != nil {
+        reply(snapshot ?? self.unreadablePayloadError())
       } else {
         reply(nil)
       }
     }
   }
 
-  /// Fetches the record and caches it. Calls back on `queue` with
-  /// (nil, nil) when the record or zone does not exist.
-  private func fetchServerRecord(completion: @escaping (CKRecord?, Error?) -> Void) {
+  /// Fetches the record, reads its payload and caches it. Calls back on
+  /// `queue` with all nils when the record or zone does not exist.
+  private func fetchServerRecord(
+    completion: @escaping (CKRecord?, Snapshot?, Error?) -> Void
+  ) {
     database.fetch(withRecordID: recordID) { record, error in
+      let snapshot = record.flatMap(CloudKitStore.snapshot(of:))
       self.queue.async {
         if let error = error {
+          self.lastRecord = nil
           if CloudKitStore.isMissing(error) {
-            self.lastRecord = nil
-            completion(nil, nil)
+            completion(nil, nil, nil)
           } else {
-            completion(nil, error)
+            completion(nil, nil, error)
           }
           return
         }
         self.lastRecord = record
-        completion(record, nil)
+        completion(record, snapshot, nil)
       }
     }
   }
@@ -110,8 +117,8 @@ final class CloudKitStore {
         return
       }
       switch resolved {
-      case .conflict(let server):
-        self.replyConflict(server, reply: reply)
+      case .conflict(_, let snapshot):
+        self.replyConflict(snapshot, reply: reply)
       case .record(let record):
         self.write(json: json, to: record, retried: false, reply: reply)
       case .none:
@@ -131,11 +138,12 @@ final class CloudKitStore {
       completion(.record(cached), nil)
       return
     }
-    fetchServerRecord { record, error in
+    fetchServerRecord { record, snapshot, error in
       if let error = error {
         completion(nil, error)
       } else if let record = record {
-        completion(record.recordChangeTag == changeTag ? .record(record) : .conflict(record), nil)
+        let matches = record.recordChangeTag == changeTag
+        completion(matches ? .record(record) : .conflict(record, snapshot), nil)
       } else {
         completion(.record(self.newRecord()), nil)
       }
@@ -158,6 +166,8 @@ final class CloudKitStore {
     operation.savePolicy = .ifServerRecordUnchanged
     operation.qualityOfService = .userInitiated
     operation.modifyRecordsCompletionBlock = { saved, _, error in
+      let ckError = self.recordError(error)
+      let serverSnapshot = ckError?.serverRecord.flatMap(CloudKitStore.snapshot(of:))
       self.queue.async {
         try? FileManager.default.removeItem(at: fileURL)
         if let saved = saved?.first, error == nil {
@@ -165,16 +175,15 @@ final class CloudKitStore {
           reply(["changeTag": saved.recordChangeTag ?? ""])
           return
         }
-        let ckError = self.recordError(error)
-        if ckError?.code == .serverRecordChanged, let server = ckError?.serverRecord {
-          self.lastRecord = server
-          self.replyConflict(server, reply: reply)
-        } else if ckError?.code == .unknownItem, !retried {
+        // The failed record points at the deleted temp file; refetch next time.
+        self.lastRecord = nil
+        let code = ckError?.code
+        if code == .serverRecordChanged, ckError?.serverRecord != nil {
+          self.replyConflict(serverSnapshot, reply: reply)
+        } else if code == .unknownItem, !retried {
           // The cached record was deleted remotely: save a fresh one.
-          self.lastRecord = nil
           self.write(json: json, to: self.newRecord(), retried: true, reply: reply)
-        } else if ckError?.code == .zoneNotFound, !retried {
-          self.lastRecord = nil
+        } else if code == .zoneNotFound || code == .userDeletedZone, !retried {
           self.createZone { zoneError in
             if let zoneError = zoneError {
               reply(self.flutterError(zoneError))
@@ -215,10 +224,10 @@ final class CloudKitStore {
 
   private static func isMissing(_ error: Error) -> Bool {
     guard let ckError = error as? CKError else { return false }
-    return ckError.code == .unknownItem || ckError.code == .zoneNotFound
+    return [.unknownItem, .zoneNotFound, .userDeletedZone].contains(ckError.code)
   }
 
-  private func snapshot(of record: CKRecord) -> [String: String]? {
+  private static func snapshot(of record: CKRecord) -> Snapshot? {
     guard
       let asset = record["payload"] as? CKAsset,
       let url = asset.fileURL,
@@ -227,17 +236,17 @@ final class CloudKitStore {
     return ["json": json, "changeTag": record.recordChangeTag ?? ""]
   }
 
-  /// Replies with a conflict carrying the server record. If the record
-  /// from the error has no readable asset, it is fetched again.
-  private func replyConflict(_ server: CKRecord, reply: @escaping (Any?) -> Void) {
-    if let details = snapshot(of: server) {
+  /// Replies with a conflict carrying the server snapshot. If the server
+  /// record had no readable asset, it is fetched again.
+  private func replyConflict(_ snapshot: Snapshot?, reply: @escaping (Any?) -> Void) {
+    if let details = snapshot {
       reply(FlutterError(code: "conflict", message: "Server record changed", details: details))
       return
     }
-    fetchServerRecord { record, error in
+    fetchServerRecord { record, fetched, error in
       if let error = error {
         reply(self.flutterError(error))
-      } else if let record = record, let details = self.snapshot(of: record) {
+      } else if record != nil, let details = fetched {
         reply(FlutterError(code: "conflict", message: "Server record changed", details: details))
       } else {
         reply(self.unreadablePayloadError())
