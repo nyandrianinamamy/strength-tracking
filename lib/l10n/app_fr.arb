@@ -194,7 +194,7 @@
   "sampleDataLoaded": "Exercices et routines d'exemple chargés",
   "clearData": "Effacer exercices et routines",
   "clearDataTitle": "Effacer exercices et routines ?",
-  "clearDataConfirm": "Cela supprimera tous les exercices et routines sur tous vos appareils. Votre historique d'entraînement sera conservé.",
+  "clearDataConfirm": "Cela supprimera tous les exercices, routines et l'historique d'entraînement sur tous vos appareils.",
   "clear": "Effacer",
   "dataCleared": "Exercices et routines effacés",
   "forceUpdateApp": "Forcer la mise à jour",

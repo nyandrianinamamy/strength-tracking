@@ -1133,7 +1133,7 @@ abstract class AppLocalizations {
   /// No description provided for @clearDataConfirm.
   ///
   /// In en, this message translates to:
-  /// **'This will delete all exercises and routines on all your devices. Your workout history will be kept.'**
+  /// **'This will delete all exercises, routines and workout history on all your devices.'**
   String get clearDataConfirm;
 
   /// No description provided for @clear.

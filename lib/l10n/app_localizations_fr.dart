@@ -557,7 +557,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get clearDataConfirm =>
-      'Cela supprimera tous les exercices et routines sur tous vos appareils. Votre historique d\'entraînement sera conservé.';
+      'Cela supprimera tous les exercices, routines et l\'historique d\'entraînement sur tous vos appareils.';
 
   @override
   String get clear => 'Effacer';
