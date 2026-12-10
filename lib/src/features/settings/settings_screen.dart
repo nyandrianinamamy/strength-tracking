@@ -1,23 +1,36 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:strength_training_tracker/l10n/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:strength_training_tracker/src/core/app_state_controller.dart';
 import 'package:strength_training_tracker/src/core/external_url_opener.dart';
 import 'package:strength_training_tracker/src/core/legal_links.dart';
-import 'package:strength_training_tracker/src/core/utils/force_update.dart';
-import 'package:strength_training_tracker/src/data/repository/app_state_repository.dart';
 import 'package:strength_training_tracker/src/core/theme/app_colors.dart';
+import 'package:strength_training_tracker/src/data/models/app_state.dart';
 import 'package:strength_training_tracker/src/data/seed/demo_seed_data.dart';
-import 'package:strength_training_tracker/src/features/auth/auth_service.dart';
-import 'package:strength_training_tracker/src/features/auth/invite_access.dart';
-import 'package:strength_training_tracker/src/features/settings/account_deletion_service.dart';
+import 'package:strength_training_tracker/src/features/sync/icloud_sync_service.dart';
+import 'package:strength_training_tracker/src/features/sync/sync_providers.dart';
 import 'package:strength_training_tracker/src/features/training_engine/healthkit_data_source.dart';
 import 'package:strength_training_tracker/src/shared/widgets/common_widgets.dart';
+
+/// Opens the system file picker and returns the chosen file's bytes, or null
+/// when the user cancels. Overridden in tests.
+final filePickerProvider = Provider<Future<Uint8List?> Function()>(
+  (ref) => () async {
+    final result = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['json'],
+      withData: true,
+    );
+    if (result == null || result.files.isEmpty) return null;
+    return result.files.single.bytes;
+  },
+);
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -111,150 +124,66 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
-  Future<({String email, String password})?> _promptEmailCredentials() async {
+  Future<void> _syncNow() async {
+    await ref.read(iCloudSyncServiceProvider).pull();
+  }
+
+  Future<void> _showImportAction() async {
     final l10n = AppLocalizations.of(context)!;
-    final emailController = TextEditingController();
-    final passwordController = TextEditingController();
-    try {
-      return showDialog<({String email, String password})>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(l10n.signInWithEmail),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: emailController,
-                keyboardType: TextInputType.emailAddress,
-                textInputAction: TextInputAction.next,
-                autofillHints: const [AutofillHints.email],
-                decoration: InputDecoration(labelText: l10n.email),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: passwordController,
-                obscureText: true,
-                autofillHints: const [AutofillHints.password],
-                decoration: InputDecoration(labelText: l10n.password),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text(l10n.cancel),
-            ),
-            TextButton(
-              onPressed: () {
-                final email = emailController.text.trim();
-                final password = passwordController.text;
-                if (email.isEmpty || password.isEmpty) return;
-                Navigator.pop(dialogContext, (
-                  email: email,
-                  password: password,
-                ));
-              },
-              child: Text(l10n.switchButton),
-            ),
-          ],
+    final chosen = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: ListTile(
+          leading: const Icon(Icons.file_open_outlined),
+          title: Text(l10n.importDataFromFile),
+          onTap: () => Navigator.pop(sheetContext, true),
         ),
-      );
-    } finally {
-      emailController.dispose();
-      passwordController.dispose();
-    }
-  }
-
-  Future<void> _signInAndReplace(
-    String provider, {
-    String? email,
-    String? password,
-  }) async {
-    final l10n = AppLocalizations.of(context)!;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.switchAccountTitle),
-        content: Text(l10n.switchAccountConfirm),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(l10n.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            style: TextButton.styleFrom(
-              foregroundColor: context.appColors.warning,
-            ),
-            child: Text(l10n.switchButton),
-          ),
-        ],
       ),
     );
+    if (chosen == true && mounted) await _importFromFile();
+  }
 
-    if (confirmed != true || !mounted) return;
-
-    var replacementSignedIn = false;
-    try {
-      final authService = ref.read(authServiceProvider);
-      if (provider == 'apple') {
-        await authService.signInWithApple();
-        replacementSignedIn = true;
-      } else if (provider == 'email') {
-        await authService.signInWithEmailAndPassword(
-          email: email!,
-          password: password!,
-        );
-        replacementSignedIn = true;
-      } else {
-        await authService.signInWithGoogle();
-        replacementSignedIn = true;
-      }
-
-      await InviteAccessService().requireAllowed(authService.currentUser);
-
-      final repository = FirestoreAppStateRepository(
-        auth: authService.firebaseAuth,
-      );
-      final cloudState = await repository.load();
-
-      ref.read(appStateControllerProvider.notifier).replaceState(cloudState);
-
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.signedInRestored)));
-      }
-    } catch (e) {
-      final authService = ref.read(authServiceProvider);
-      if (replacementSignedIn && authService.currentUser != null) {
-        await authService.signOut();
-      }
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('${l10n.signInFailed}: $e')));
-      }
+  /// Parses a Kotrana JSON export. Throws when the file is not one:
+  /// [AppState.fromJson] defaults every missing field, so an unrelated JSON
+  /// object would otherwise import as an empty state.
+  static AppState _parseExport(Uint8List bytes) {
+    final json = jsonDecode(utf8.decode(bytes));
+    if (json is! Map<String, dynamic> ||
+        json['exercises'] is! List ||
+        json['routines'] is! List ||
+        json['sessions'] is! List) {
+      throw const FormatException('Not a Kotrana export');
     }
+    return AppState.fromJson(json);
   }
 
-  Future<void> _signInWithEmailAndReplace() async {
-    final credentials = await _promptEmailCredentials();
-    if (credentials == null || !mounted) return;
-    await _signInAndReplace(
-      'email',
-      email: credentials.email,
-      password: credentials.password,
-    );
-  }
-
-  Future<void> _signOutAndReset() async {
+  /// Hidden fallback: replaces the whole state with a JSON export.
+  Future<void> _importFromFile() async {
     final l10n = AppLocalizations.of(context)!;
+    final messenger = ScaffoldMessenger.of(context);
+    final controller = ref.read(appStateControllerProvider.notifier);
+    final syncService = ref.read(iCloudSyncServiceProvider);
+
+    final bytes = await ref.read(filePickerProvider)();
+    if (bytes == null) return;
+
+    final AppState imported;
+    try {
+      imported = _parseExport(bytes);
+    } catch (e) {
+      debugPrint('Import failed: $e');
+      if (mounted) {
+        messenger.showSnackBar(SnackBar(content: Text(l10n.importFailed)));
+      }
+      return;
+    }
+
+    if (!mounted) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.signOutTitle),
-        content: Text(l10n.signOutConfirm),
+        title: Text(l10n.importDataFromFile),
+        content: Text(l10n.importReplaceConfirm),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -265,85 +194,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             style: TextButton.styleFrom(
               foregroundColor: Theme.of(context).colorScheme.error,
             ),
-            child: Text(l10n.signOut),
+            child: Text(l10n.importConfirm),
           ),
         ],
       ),
     );
+    if (confirmed != true) return;
 
-    if (confirmed != true || !mounted) return;
-
+    // Pull first so the import is stamped after whatever iCloud holds and
+    // wins the next sync.
     try {
-      // Clear in-memory state first (no Firestore write) so there is
-      // never a moment where a valid auth session coexists with stale
-      // profile data that could be accidentally persisted.
-      ref.read(appStateControllerProvider.notifier).clearLocal();
-
-      final authService = ref.read(authServiceProvider);
-      await authService.signOut();
-
-      // Navigate directly to onboarding rather than relying on the
-      // router redirect (which keys off userName.isEmpty and could
-      // false-trigger if a user simply clears their display name).
-      if (mounted) {
-        context.go('/onboarding');
-      }
+      await syncService.pull();
     } catch (e) {
-      if (mounted) {
-        final l10nInner = AppLocalizations.of(context)!;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${l10nInner.signInFailed}: $e')),
-        );
-      }
+      debugPrint('Pull before import failed: $e');
     }
-  }
 
-  Future<void> _deleteAccount() async {
-    final l10n = AppLocalizations.of(context)!;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.deleteAccountTitle),
-        content: Text(l10n.deleteAccountConfirm),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(l10n.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(context).colorScheme.error,
-            ),
-            child: Text(l10n.deleteAccount),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed != true || !mounted) return;
-
-    try {
-      final authService = ref.read(authServiceProvider);
-      final deletionService = AccountDeletionService(
-        deleteUserData: ref.read(appStateRepositoryProvider).deleteUserData,
-        deleteCurrentUser: authService.deleteCurrentUser,
-        clearLocalState: ref
-            .read(appStateControllerProvider.notifier)
-            .clearLocal,
-      );
-
-      await deletionService.deleteAccount();
-
-      if (mounted) {
-        context.go('/onboarding');
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.failedError('$e'))));
-      }
+    controller.replaceState(imported);
+    if (mounted) {
+      messenger.showSnackBar(SnackBar(content: Text(l10n.dataImported)));
     }
   }
 
@@ -359,15 +227,30 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
+  String? _syncStatusText(AppLocalizations l10n, SyncStatus status) {
+    return switch (status) {
+      SyncIdle() => null,
+      SyncInProgress() => l10n.syncInProgress,
+      SyncUpToDate(:final at) => l10n.syncUpToDate(
+        TimeOfDay.fromDateTime(at.toLocal()).format(context),
+      ),
+      SyncICloudUnavailable() => l10n.iCloudUnavailable,
+      SyncError() => l10n.syncFailed,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final state = ref.watch(appStateControllerProvider);
-    final authService = ref.read(authServiceProvider);
-    final user = authService.currentUser;
+    final syncStatus = ref.watch(syncStatusProvider);
+    ref.listen(syncStatusProvider, (_, next) {
+      // The raw message stays out of the UI.
+      if (next is SyncError) debugPrint('iCloud sync error: ${next.message}');
+    });
 
     // Resync text controllers when state changes externally
-    // (e.g., sign-in replaces state with cloud data).
+    // (e.g., iCloud sync or an import replaces the state).
     // Compare parsed values (not strings) for numeric fields to avoid
     // overwriting mid-edit — e.g. user types "7" → state becomes 7.0 →
     // "7" != "7.0" would cause a spurious overwrite.
@@ -688,98 +571,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             const SizedBox(height: 32),
 
             // ---------------------------------------------------------------
-            // Account section
+            // iCloud sync section
             // ---------------------------------------------------------------
             PageSection(
-              title: l10n.account,
+              title: l10n.iCloudSync,
               child: Column(
                 children: [
-                  CircleAvatar(
-                    radius: 32,
-                    backgroundColor: Theme.of(
-                      context,
-                    ).colorScheme.primary.withValues(alpha: 0.1),
-                    child: Icon(
-                      user == null ? Icons.person_outline : Icons.person,
-                      size: 32,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    user?.displayName ?? user?.email ?? l10n.linkedAccount,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    user?.email ?? l10n.inviteOnlyMessage,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: context.appColors.subtleText,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    l10n.dataSynced,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: context.appColors.subtleText,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  _AuthButton(
-                    icon: Icons.logout_rounded,
-                    label: l10n.signOut,
-                    onTap: _signOutAndReset,
-                  ),
-                  const SizedBox(height: 12),
-                  _AuthButton(
-                    icon: Icons.delete_forever_rounded,
-                    label: l10n.deleteAccount,
-                    onTap: _deleteAccount,
-                  ),
-                  const SizedBox(height: 20),
-                  Row(
-                    children: [
-                      const Expanded(child: Divider()),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Text(
-                          l10n.switchAccount,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: context.appColors.subtleText),
-                        ),
+                  if (_syncStatusText(l10n, syncStatus) case final text?) ...[
+                    Text(
+                      text,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: syncStatus is SyncError
+                            ? Theme.of(context).colorScheme.error
+                            : context.appColors.subtleText,
                       ),
-                      const Expanded(child: Divider()),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    l10n.switchWarning,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: context.appColors.warning,
-                      fontSize: 11,
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  _AuthButton(
-                    icon: Icons.email_outlined,
-                    label: l10n.signInWithEmail,
-                    onTap: _signInWithEmailAndReplace,
-                  ),
-                  const SizedBox(height: 12),
-                  _AuthButton(
-                    icon: Icons.apple,
-                    label: l10n.signInApple,
-                    onTap: () => _signInAndReplace('apple'),
-                  ),
-                  const SizedBox(height: 12),
-                  _AuthButton(
-                    icon: Icons.g_mobiledata,
-                    label: l10n.signInGoogle,
-                    onTap: () => _signInAndReplace('google'),
+                    const SizedBox(height: 12),
+                  ],
+                  _SettingsButton(
+                    icon: Icons.sync_rounded,
+                    label: l10n.syncNow,
+                    onTap: _syncNow,
                   ),
                 ],
               ),
@@ -795,7 +608,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               child: Column(
                 children: [
                   if (kDebugMode) ...[
-                    _AuthButton(
+                    _SettingsButton(
                       icon: Icons.download_rounded,
                       label: l10n.loadSampleData,
                       onTap: () {
@@ -825,7 +638,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                     const SizedBox(height: 12),
                   ],
-                  _AuthButton(
+                  _SettingsButton(
                     icon: Icons.delete_outline_rounded,
                     label: l10n.clearData,
                     onTap: () {
@@ -870,7 +683,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     },
                   ),
                   const SizedBox(height: 12),
-                  _AuthButton(
+                  _SettingsButton(
                     icon: Icons.history_rounded,
                     label: l10n.clearWorkoutHistory,
                     onTap: () {
@@ -920,16 +733,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       );
                     },
                   ),
-                  if (kIsWeb) ...[
-                    const SizedBox(height: 12),
-                    _AuthButton(
-                      icon: Icons.refresh_rounded,
-                      label: l10n.forceUpdateApp,
-                      onTap: () async {
-                        await forceUpdateApp();
-                      },
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -943,13 +746,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               title: l10n.legal,
               child: Column(
                 children: [
-                  _AuthButton(
+                  _SettingsButton(
                     icon: Icons.privacy_tip_outlined,
                     label: l10n.privacyPolicy,
                     onTap: () => _openLegalLink(kotranaPrivacyPolicyUrl),
                   ),
                   const SizedBox(height: 12),
-                  _AuthButton(
+                  _SettingsButton(
                     icon: Icons.article_outlined,
                     label: l10n.termsOfUse,
                     onTap: () => _openLegalLink(kotranaTermsUrl),
@@ -968,12 +771,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               builder: (context, snapshot) {
                 final version = snapshot.data;
                 if (version == null) return const SizedBox.shrink();
+                // Long-press opens the hidden "Import data from file" action.
                 return Center(
-                  child: Text(
-                    'v${version.version}+${version.buildNumber}',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: context.appColors.subtleText,
-                      fontSize: 11,
+                  child: GestureDetector(
+                    onLongPress: _showImportAction,
+                    child: Text(
+                      'v${version.version}+${version.buildNumber}',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: context.appColors.subtleText,
+                        fontSize: 11,
+                      ),
                     ),
                   ),
                 );
@@ -988,8 +795,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 }
 
-class _AuthButton extends StatelessWidget {
-  const _AuthButton({
+class _SettingsButton extends StatelessWidget {
+  const _SettingsButton({
     required this.icon,
     required this.label,
     required this.onTap,

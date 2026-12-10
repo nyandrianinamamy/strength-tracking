@@ -1,3 +1,9 @@
+# file_picker: the app only picks .json documents. Leaving the media and audio
+# pickers out drops DKImagePickerController and the MediaPlayer API, which
+# App Store Connect flags without an NSAppleMusicUsageDescription (ITMS-90683).
+Pod::PICKER_MEDIA = false
+Pod::PICKER_AUDIO = false
+
 # Uncomment this line to define a global platform for your project
 platform :ios, '15.0'
 

@@ -452,54 +452,6 @@ abstract class AppLocalizations {
   /// **'Explore with Demo Data'**
   String get tryWithDemoData;
 
-  /// No description provided for @inviteOnlyMessage.
-  ///
-  /// In en, this message translates to:
-  /// **'Access to Kotrana is currently invite-only. If you\'ve been invited, sign in with the method linked to your account.'**
-  String get inviteOnlyMessage;
-
-  /// No description provided for @email.
-  ///
-  /// In en, this message translates to:
-  /// **'Email'**
-  String get email;
-
-  /// No description provided for @password.
-  ///
-  /// In en, this message translates to:
-  /// **'Password'**
-  String get password;
-
-  /// No description provided for @signInWithEmail.
-  ///
-  /// In en, this message translates to:
-  /// **'Sign in with Email'**
-  String get signInWithEmail;
-
-  /// No description provided for @orSignIn.
-  ///
-  /// In en, this message translates to:
-  /// **'or sign in to restore your data'**
-  String get orSignIn;
-
-  /// No description provided for @continueWithGoogle.
-  ///
-  /// In en, this message translates to:
-  /// **'Continue with Google'**
-  String get continueWithGoogle;
-
-  /// No description provided for @continueWithApple.
-  ///
-  /// In en, this message translates to:
-  /// **'Continue with Apple'**
-  String get continueWithApple;
-
-  /// No description provided for @signInFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Sign in failed'**
-  String get signInFailed;
-
   /// No description provided for @workoutComplete.
   ///
   /// In en, this message translates to:
@@ -998,102 +950,6 @@ abstract class AppLocalizations {
   /// **'Describe setup, execution cues, and common errors to avoid.'**
   String get instructionsHint;
 
-  /// No description provided for @linkedAccount.
-  ///
-  /// In en, this message translates to:
-  /// **'Linked Account'**
-  String get linkedAccount;
-
-  /// No description provided for @dataSynced.
-  ///
-  /// In en, this message translates to:
-  /// **'Your data is synced across all your devices.'**
-  String get dataSynced;
-
-  /// No description provided for @switchAccount.
-  ///
-  /// In en, this message translates to:
-  /// **'or switch to an existing account'**
-  String get switchAccount;
-
-  /// No description provided for @switchWarning.
-  ///
-  /// In en, this message translates to:
-  /// **'This signs out of the current account and loads the selected account\'s cloud data.'**
-  String get switchWarning;
-
-  /// No description provided for @signInGoogle.
-  ///
-  /// In en, this message translates to:
-  /// **'Sign in with Google'**
-  String get signInGoogle;
-
-  /// No description provided for @signInApple.
-  ///
-  /// In en, this message translates to:
-  /// **'Sign in with Apple'**
-  String get signInApple;
-
-  /// No description provided for @switchAccountTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Switch Account?'**
-  String get switchAccountTitle;
-
-  /// No description provided for @switchAccountConfirm.
-  ///
-  /// In en, this message translates to:
-  /// **'You will be signed out of the current account and the selected account\'s cloud data will be loaded.'**
-  String get switchAccountConfirm;
-
-  /// No description provided for @switchButton.
-  ///
-  /// In en, this message translates to:
-  /// **'Switch'**
-  String get switchButton;
-
-  /// No description provided for @signedInRestored.
-  ///
-  /// In en, this message translates to:
-  /// **'Signed in and data restored'**
-  String get signedInRestored;
-
-  /// No description provided for @signOut.
-  ///
-  /// In en, this message translates to:
-  /// **'Sign Out'**
-  String get signOut;
-
-  /// No description provided for @signOutTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Sign Out?'**
-  String get signOutTitle;
-
-  /// No description provided for @signOutConfirm.
-  ///
-  /// In en, this message translates to:
-  /// **'You will be signed out and returned to the onboarding screen. Your data remains saved in the cloud.'**
-  String get signOutConfirm;
-
-  /// No description provided for @deleteAccount.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete Account'**
-  String get deleteAccount;
-
-  /// No description provided for @deleteAccountTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete Account?'**
-  String get deleteAccountTitle;
-
-  /// No description provided for @deleteAccountConfirm.
-  ///
-  /// In en, this message translates to:
-  /// **'This permanently deletes your account and all synced Kotrana data. This cannot be undone.'**
-  String get deleteAccountConfirm;
-
   /// No description provided for @unitPreference.
   ///
   /// In en, this message translates to:
@@ -1133,7 +989,7 @@ abstract class AppLocalizations {
   /// No description provided for @clearDataConfirm.
   ///
   /// In en, this message translates to:
-  /// **'This will delete all exercises and routines. Your workout history will be kept.'**
+  /// **'This will delete all exercises, routines and workout history on all your devices.'**
   String get clearDataConfirm;
 
   /// No description provided for @clear.
@@ -1147,12 +1003,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Exercises & routines cleared'**
   String get dataCleared;
-
-  /// No description provided for @forceUpdateApp.
-  ///
-  /// In en, this message translates to:
-  /// **'Force Update App'**
-  String get forceUpdateApp;
 
   /// No description provided for @muscleHeatmap.
   ///
@@ -2084,12 +1934,6 @@ abstract class AppLocalizations {
   /// **'Integrations'**
   String get integrations;
 
-  /// No description provided for @account.
-  ///
-  /// In en, this message translates to:
-  /// **'Account'**
-  String get account;
-
   /// No description provided for @aboutYou.
   ///
   /// In en, this message translates to:
@@ -2882,18 +2726,6 @@ abstract class AppLocalizations {
   /// **'Sun'**
   String get daySun;
 
-  /// No description provided for @restTimerComplete.
-  ///
-  /// In en, this message translates to:
-  /// **'Rest timer complete'**
-  String get restTimerComplete;
-
-  /// No description provided for @restCompleteBody.
-  ///
-  /// In en, this message translates to:
-  /// **'Rest complete. Back to {exercise}.'**
-  String restCompleteBody(Object exercise);
-
   /// No description provided for @nSets.
   ///
   /// In en, this message translates to:
@@ -2982,6 +2814,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Auto'**
   String get autoLabel;
+
+  /// No description provided for @restoringData.
+  ///
+  /// In en, this message translates to:
+  /// **'Restoring your training data…'**
+  String get restoringData;
+
+  /// No description provided for @restoreFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t reach your old account. Check your connection and retry.'**
+  String get restoreFailed;
+
+  /// No description provided for @retry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get retry;
+
+  /// No description provided for @iCloudSync.
+  ///
+  /// In en, this message translates to:
+  /// **'iCloud sync'**
+  String get iCloudSync;
+
+  /// No description provided for @syncUpToDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to date · {time}'**
+  String syncUpToDate(String time);
+
+  /// No description provided for @syncInProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing…'**
+  String get syncInProgress;
+
+  /// No description provided for @iCloudUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'iCloud is off. Your data stays on this iPhone.'**
+  String get iCloudUnavailable;
+
+  /// No description provided for @syncFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync failed'**
+  String get syncFailed;
+
+  /// No description provided for @syncNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync now'**
+  String get syncNow;
+
+  /// No description provided for @importDataFromFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Import data from file'**
+  String get importDataFromFile;
+
+  /// No description provided for @dataImported.
+  ///
+  /// In en, this message translates to:
+  /// **'Data imported'**
+  String get dataImported;
+
+  /// No description provided for @importFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t read this file.'**
+  String get importFailed;
+
+  /// No description provided for @importReplaceConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'This replaces all your data on every device with the file\'s contents.'**
+  String get importReplaceConfirm;
+
+  /// No description provided for @importConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Import'**
+  String get importConfirm;
 }
 
 class _AppLocalizationsDelegate

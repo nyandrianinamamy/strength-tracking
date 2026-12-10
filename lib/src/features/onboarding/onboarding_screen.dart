@@ -5,21 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:strength_training_tracker/src/core/app_state_controller.dart';
 import 'package:strength_training_tracker/src/core/theme/app_colors.dart';
-import 'package:strength_training_tracker/src/data/repository/app_state_repository.dart';
 import 'package:strength_training_tracker/src/data/seed/demo_seed_data.dart';
-import 'package:strength_training_tracker/src/features/auth/auth_service.dart';
-import 'package:strength_training_tracker/src/features/auth/invite_access.dart';
-import 'package:strength_training_tracker/src/shared/widgets/app_loading_screen.dart';
 
 class OnboardingScreen extends ConsumerStatefulWidget {
-  const OnboardingScreen({
-    super.key,
-    this.showDemoDataButton = kDebugMode,
-    this.showProfileSetup = kDebugMode,
-  });
+  const OnboardingScreen({super.key, this.showDemoDataButton = kDebugMode});
 
   final bool showDemoDataButton;
-  final bool showProfileSetup;
 
   @override
   ConsumerState<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -30,12 +21,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final _nameController = TextEditingController();
   final _ageController = TextEditingController();
   final _weightController = TextEditingController();
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
   String _selectedUnit = 'kg';
   String _selectedSex = 'male';
   String _selectedGoal = '';
-  bool _isSigningIn = false;
 
   @override
   void dispose() {
@@ -43,8 +31,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     _nameController.dispose();
     _ageController.dispose();
     _weightController.dispose();
-    _emailController.dispose();
-    _passwordController.dispose();
     super.dispose();
   }
 
@@ -62,46 +48,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       duration: const Duration(milliseconds: 350),
       curve: Curves.easeInOut,
     );
-  }
-
-  Future<void> _signInWith(String provider) async {
-    setState(() => _isSigningIn = true);
-    try {
-      final authService = ref.read(authServiceProvider);
-      if (provider == 'google') {
-        await authService.signInWithGoogle();
-      } else if (provider == 'email') {
-        await authService.signInWithEmailAndPassword(
-          email: _emailController.text.trim(),
-          password: _passwordController.text,
-        );
-      } else {
-        await authService.signInWithApple();
-      }
-
-      await InviteAccessService().requireAllowed(authService.currentUser);
-
-      // Load data from the signed-in user's Firestore
-      final repository = FirestoreAppStateRepository(
-        auth: authService.firebaseAuth,
-      );
-      final cloudState = await repository.load();
-
-      // Update the app state with the cloud data
-      ref.read(appStateControllerProvider.notifier).replaceState(cloudState);
-
-      if (mounted) context.go('/');
-    } catch (e) {
-      await ref.read(authServiceProvider).signOut();
-      if (mounted) {
-        setState(() => _isSigningIn = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('${AppLocalizations.of(context)!.signInFailed}: $e'),
-          ),
-        );
-      }
-    }
   }
 
   void _startTraining() {
@@ -130,16 +76,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_isSigningIn) {
-      return const AppLoadingScreen(message: 'Restoring your training data...');
-    }
-
     final pages = <Widget>[
       _buildWelcomePage(context),
-      if (widget.showProfileSetup) ...[
-        _buildAboutYouPage(context),
-        _buildUnitsPage(context),
-      ],
+      _buildAboutYouPage(context),
+      _buildUnitsPage(context),
     ];
 
     return Scaffold(
@@ -181,50 +121,38 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 fontWeight: FontWeight.bold,
               ),
             ),
-            if (widget.showProfileSetup) ...[
-              const SizedBox(height: 8),
-              Text(
-                l10n.whatShouldWeCallYou,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: context.appColors.subtleText,
-                ),
-              ),
-            ],
-            const SizedBox(height: 16),
+            const SizedBox(height: 8),
             Text(
-              l10n.inviteOnlyMessage,
-              textAlign: TextAlign.center,
+              l10n.whatShouldWeCallYou,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: context.appColors.subtleText,
               ),
             ),
-            if (widget.showProfileSetup) ...[
-              const SizedBox(height: 24),
-              TextField(
-                controller: _nameController,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleLarge,
-                decoration: InputDecoration(hintText: l10n.yourName),
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: _nameController.text.trim().isEmpty
-                      ? null
-                      : _goToNextPage,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Theme.of(context).colorScheme.primary,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+            const SizedBox(height: 24),
+            TextField(
+              controller: _nameController,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleLarge,
+              decoration: InputDecoration(hintText: l10n.yourName),
+              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: _nameController.text.trim().isEmpty
+                    ? null
+                    : _goToNextPage,
+                style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.primary,
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Text(l10n.next),
                 ),
+                child: Text(l10n.next),
               ),
-            ],
+            ),
             if (widget.showDemoDataButton) ...[
               const SizedBox(height: 16),
               SizedBox(
@@ -242,88 +170,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 ),
               ),
             ],
-            const SizedBox(height: 40),
-            Row(
-              children: [
-                const Expanded(child: Divider()),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(
-                    l10n.orSignIn,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: context.appColors.subtleText,
-                    ),
-                  ),
-                ),
-                const Expanded(child: Divider()),
-              ],
-            ),
-            const SizedBox(height: 20),
-            TextField(
-              controller: _emailController,
-              keyboardType: TextInputType.emailAddress,
-              textInputAction: TextInputAction.next,
-              autofillHints: const [AutofillHints.email],
-              decoration: InputDecoration(labelText: l10n.email),
-              onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _passwordController,
-              obscureText: true,
-              autofillHints: const [AutofillHints.password],
-              decoration: InputDecoration(labelText: l10n.password),
-              onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed:
-                    _isSigningIn ||
-                        _emailController.text.trim().isEmpty ||
-                        _passwordController.text.isEmpty
-                    ? null
-                    : () => _signInWith('email'),
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: Text(l10n.signInWithEmail),
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: _isSigningIn ? null : () => _signInWith('apple'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                icon: const Icon(Icons.apple),
-                label: Text(l10n.continueWithApple),
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: _isSigningIn ? null : () => _signInWith('google'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                icon: const Icon(Icons.g_mobiledata),
-                label: Text(l10n.continueWithGoogle),
-              ),
-            ),
           ],
         ),
       ),

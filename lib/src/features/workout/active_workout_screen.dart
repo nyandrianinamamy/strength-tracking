@@ -131,7 +131,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
     _pageController = PageController(initialPage: _currentPage);
 
     // Check Watch connectivity on iOS
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
       _checkWatchStatus();
     }
 
@@ -294,7 +294,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
   }
 
   Future<void> _checkWatchStatus() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return;
+    if (defaultTargetPlatform != TargetPlatform.iOS) return;
     if (!mounted) return;
     try {
       final service = ref.read(watchSyncServiceProvider);
@@ -353,14 +353,14 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
   }
 
   Future<void> _playRestClickHaptic() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) {
+    if (defaultTargetPlatform != TargetPlatform.iOS) {
       return;
     }
     await HapticFeedback.selectionClick();
   }
 
   Future<void> _playRestCompleteHaptic() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) {
+    if (defaultTargetPlatform != TargetPlatform.iOS) {
       return;
     }
     await HapticFeedback.heavyImpact();
@@ -368,34 +368,6 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
 
   void _resetRestTimer(int restSeconds) {
     if (restSeconds > 0) {
-      if (kIsWeb) {
-        final state = ref.read(appStateControllerProvider);
-        final session = state.activeSession;
-        if (session != null) {
-          final routine = state.routineById(session.routineId);
-          if (routine != null && routine.exercises.isNotEmpty) {
-            final nextExerciseIndex = session.currentExerciseIndex.clamp(
-              0,
-              routine.exercises.length - 1,
-            );
-            final nextExercise = state.exerciseById(
-              routine.exercises[nextExerciseIndex].exerciseId,
-            );
-            final exerciseName = nextExercise == null
-                ? 'your workout'
-                : ExerciseTranslations.displayName(context, nextExercise);
-            final l10n = AppLocalizations.of(context)!;
-            unawaited(_restTimerNotificationService.primePermission());
-            _restTimerNotificationService.scheduleRestEnd(
-              duration: Duration(seconds: restSeconds),
-              exerciseName: exerciseName,
-              notificationTitle: l10n.restTimerComplete,
-              notificationBody: l10n.restCompleteBody(exerciseName),
-            );
-          }
-        }
-      }
-
       _lastHapticRestSetCount = _currentSetCount;
       _lastHapticRestSecond = restSeconds;
       unawaited(_playRestClickHaptic());
@@ -1032,7 +1004,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen>
                   ],
                 ),
           actions: [
-            if (!kIsWeb && _watchReachable)
+            if (_watchReachable)
               Padding(
                 padding: const EdgeInsets.only(right: 4),
                 child: Icon(Icons.watch, size: 18, color: colorScheme.primary),

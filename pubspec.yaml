@@ -1,5 +1,5 @@
 name: strength_training_tracker
-description: "Kotrana: Musculation — offline-first strength training tracker for iOS and the web."
+description: "Kotrana: Musculation — offline-first strength training tracker for iOS."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: "none" # Remove this line if you wish to publish to pub.dev
@@ -16,7 +16,7 @@ publish_to: "none" # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.31+309
+version: 1.0.31+344
 
 environment:
   sdk: ^3.11.1
@@ -43,10 +43,7 @@ dependencies:
   firebase_core: ^3.12.1
   firebase_auth: ^5.5.1
   cloud_firestore: ^5.6.5
-  google_sign_in: ^6.2.2
-  sign_in_with_apple: ^7.0.1
   connectivity_plus: ^6.1.2
-  web: ^1.1.1
   flutter_body_heatmap:
     path: packages/flutter_body_heatmap
   training_engine:
@@ -55,6 +52,7 @@ dependencies:
   image_picker: ^1.1.2
   health: ^13.3.1
   uuid: ^4.5.1
+  file_picker: ^11.0.3
 
 dev_dependencies:
   flutter_test:
@@ -62,6 +60,7 @@ dev_dependencies:
   integration_test:
     sdk: flutter
   http: ^1.2.0
+  fake_async: ^1.3.3
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is
@@ -118,12 +117,9 @@ flutter:
 flutter_launcher_icons:
   android: false
   ios: true
-  web:
-    generate: true
   image_path: "assets/icon/app_icon.png"
 
 flutter_native_splash:
   color: "#257BF4"
   android: false
   ios: true
-  web: true

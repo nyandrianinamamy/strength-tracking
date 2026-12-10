@@ -12,19 +12,16 @@ import 'package:strength_training_tracker/src/features/training_engine/training_
 import 'package:training_engine/training_engine.dart';
 
 ProviderContainer _buildContainer({
-  AppState initialState = const AppState(
-    exercises: [],
-    routines: [],
-    sessions: [],
-  ),
+  AppState? initialState,
   TrainingEngineStateRepository? engineRepository,
 }) {
+  final resolvedState = initialState ?? AppState.empty();
   return ProviderContainer(
     overrides: [
       appStateRepositoryProvider.overrideWithValue(
-        MemoryAppStateRepository(initialState: initialState),
+        MemoryAppStateRepository(initialState: resolvedState),
       ),
-      initialAppStateProvider.overrideWithValue(initialState),
+      initialAppStateProvider.overrideWithValue(resolvedState),
       trainingEngineStateRepositoryProvider.overrideWithValue(
         engineRepository ?? MemoryTrainingEngineStateRepository(),
       ),

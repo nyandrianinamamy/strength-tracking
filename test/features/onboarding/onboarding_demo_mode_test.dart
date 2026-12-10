@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:strength_training_tracker/src/app/app.dart';
 import 'package:strength_training_tracker/src/core/app_state_controller.dart';
 import 'package:strength_training_tracker/src/data/models/app_state.dart';
@@ -8,7 +9,16 @@ import 'package:strength_training_tracker/src/data/repository/app_state_reposito
 import 'package:strength_training_tracker/src/features/training_engine/training_engine_provider.dart';
 import 'package:strength_training_tracker/src/features/training_engine/training_engine_state_repository.dart';
 
+import '../sync/sync_test_overrides.dart';
+
 void main() {
+  late SharedPreferences prefs;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    prefs = await SharedPreferences.getInstance();
+  });
+
   Widget buildTestApp() {
     final repository = MemoryAppStateRepository(initialState: AppState.empty());
 
@@ -19,6 +29,7 @@ void main() {
         trainingEngineStateRepositoryProvider.overrideWithValue(
           MemoryTrainingEngineStateRepository(),
         ),
+        ...syncTestOverrides(prefs),
       ],
       child: const StrengthTrainingApp(),
     );
@@ -74,9 +85,8 @@ void main() {
     await tester.pumpWidget(buildTestApp());
     await tester.pumpAndSettle();
 
-    // Signed-out onboarding no longer asks for a local profile name.
-    expect(find.widgetWithText(TextField, 'Your name'), findsNothing);
-    expect(find.widgetWithText(FilledButton, 'Next'), findsNothing);
+    // Onboarding always shows profile setup now that there is no sign-in.
+    expect(find.widgetWithText(TextField, 'Your name'), findsOneWidget);
 
     // Demo button is still enabled for local exploration.
     final demoButton = find.widgetWithText(

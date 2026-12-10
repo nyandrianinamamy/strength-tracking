@@ -11,7 +11,7 @@ void main() {
 
   group('TrainingEngineAdapter.toUserProfile', () {
     test('maps app state gender and host defaults into a user profile', () {
-      const appState = AppState(
+      final appState = AppState(
         exercises: [],
         routines: [],
         sessions: [],
@@ -30,7 +30,7 @@ void main() {
     });
 
     test('maps captured age weight and explicit fitness goals', () {
-      const strengthState = AppState(
+      final strengthState = AppState(
         exercises: [],
         routines: [],
         sessions: [],
@@ -38,7 +38,7 @@ void main() {
         weight: 93.5,
         fitnessGoal: 'strength',
       );
-      const hypertrophyState = AppState(
+      final hypertrophyState = AppState(
         exercises: [],
         routines: [],
         sessions: [],

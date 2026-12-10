@@ -202,31 +202,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get tryWithDemoData => 'Explorer avec des données démo';
 
   @override
-  String get inviteOnlyMessage =>
-      'L\'accès à Kotrana est actuellement sur invitation. Si vous avez été invité, connectez-vous avec la méthode liée à votre compte.';
-
-  @override
-  String get email => 'Email';
-
-  @override
-  String get password => 'Mot de passe';
-
-  @override
-  String get signInWithEmail => 'Se connecter par email';
-
-  @override
-  String get orSignIn => 'ou connectez-vous pour récupérer vos données';
-
-  @override
-  String get continueWithGoogle => 'Continuer avec Google';
-
-  @override
-  String get continueWithApple => 'Continuer avec Apple';
-
-  @override
-  String get signInFailed => 'Échec de la connexion';
-
-  @override
   String get workoutComplete => 'Séance terminée';
 
   @override
@@ -485,59 +460,6 @@ class AppLocalizationsFr extends AppLocalizations {
       'Décrivez la mise en place, les repères d\'exécution et les erreurs courantes.';
 
   @override
-  String get linkedAccount => 'Compte lié';
-
-  @override
-  String get dataSynced =>
-      'Vos données sont synchronisées sur tous vos appareils.';
-
-  @override
-  String get switchAccount => 'ou connectez-vous à un compte existant';
-
-  @override
-  String get switchWarning =>
-      'Vous serez déconnecté du compte actuel et les données cloud du compte choisi seront chargées.';
-
-  @override
-  String get signInGoogle => 'Se connecter avec Google';
-
-  @override
-  String get signInApple => 'Se connecter avec Apple';
-
-  @override
-  String get switchAccountTitle => 'Changer de compte ?';
-
-  @override
-  String get switchAccountConfirm =>
-      'Vous serez déconnecté du compte actuel et les données cloud du compte choisi seront chargées.';
-
-  @override
-  String get switchButton => 'Changer';
-
-  @override
-  String get signedInRestored => 'Connecté et données restaurées';
-
-  @override
-  String get signOut => 'Se déconnecter';
-
-  @override
-  String get signOutTitle => 'Se déconnecter ?';
-
-  @override
-  String get signOutConfirm =>
-      'Vous serez déconnecté et redirigé vers l\'écran d\'accueil. Vos données restent sauvegardées dans le cloud.';
-
-  @override
-  String get deleteAccount => 'Supprimer le compte';
-
-  @override
-  String get deleteAccountTitle => 'Supprimer le compte ?';
-
-  @override
-  String get deleteAccountConfirm =>
-      'Cela supprime définitivement votre compte et toutes les données Kotrana synchronisées. Cette action est irréversible.';
-
-  @override
   String get unitPreference => 'Unité de mesure';
 
   @override
@@ -557,16 +479,13 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get clearDataConfirm =>
-      'Cela supprimera tous les exercices et routines. Votre historique sera conservé.';
+      'Cela supprimera tous les exercices, routines et l\'historique d\'entraînement sur tous vos appareils.';
 
   @override
   String get clear => 'Effacer';
 
   @override
   String get dataCleared => 'Exercices et routines effacés';
-
-  @override
-  String get forceUpdateApp => 'Forcer la mise à jour';
 
   @override
   String get muscleHeatmap => 'Carte musculaire';
@@ -1067,9 +986,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get integrations => 'Intégrations';
 
   @override
-  String get account => 'Compte';
-
-  @override
   String get aboutYou => 'À propos de vous';
 
   @override
@@ -1505,14 +1421,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get daySun => 'Dim';
 
   @override
-  String get restTimerComplete => 'Repos terminé';
-
-  @override
-  String restCompleteBody(Object exercise) {
-    return 'Repos terminé. Retour à $exercise.';
-  }
-
-  @override
   String nSets(Object count) {
     return '$count séries';
   }
@@ -1575,4 +1483,51 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get autoLabel => 'Auto';
+
+  @override
+  String get restoringData => 'Restauration de vos données d\'entraînement…';
+
+  @override
+  String get restoreFailed =>
+      'Impossible de joindre votre ancien compte. Vérifiez votre connexion et réessayez.';
+
+  @override
+  String get retry => 'Réessayer';
+
+  @override
+  String get iCloudSync => 'Synchronisation iCloud';
+
+  @override
+  String syncUpToDate(String time) {
+    return 'À jour · $time';
+  }
+
+  @override
+  String get syncInProgress => 'Synchronisation…';
+
+  @override
+  String get iCloudUnavailable =>
+      'iCloud est désactivé. Vos données restent sur cet iPhone.';
+
+  @override
+  String get syncFailed => 'Échec de la synchronisation';
+
+  @override
+  String get syncNow => 'Synchroniser';
+
+  @override
+  String get importDataFromFile => 'Importer des données depuis un fichier';
+
+  @override
+  String get dataImported => 'Données importées';
+
+  @override
+  String get importFailed => 'Impossible de lire ce fichier.';
+
+  @override
+  String get importReplaceConfirm =>
+      'Cela remplace toutes vos données sur tous vos appareils par le contenu du fichier.';
+
+  @override
+  String get importConfirm => 'Importer';
 }

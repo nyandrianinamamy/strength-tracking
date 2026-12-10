@@ -4,7 +4,27 @@ import 'package:strength_training_tracker/src/data/models/app_state.dart';
 import 'package:strength_training_tracker/src/data/repository/app_state_repository.dart';
 import 'package:strength_training_tracker/src/data/seed/demo_seed_data.dart';
 
+/// [SharedPreferences] whose writes report failure.
+class _FailingPreferences implements SharedPreferences {
+  @override
+  Future<bool> setString(String key, String value) async => false;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
+  test('shared preferences repository throws when the write fails', () async {
+    final repository = SharedPreferencesAppStateRepository(
+      _FailingPreferences(),
+    );
+
+    await expectLater(
+      repository.save(AppState.empty()),
+      throwsA(isA<StateError>()),
+    );
+  });
+
   test(
     'shared preferences repository persists and reloads app state',
     () async {
@@ -36,7 +56,7 @@ void main() {
       await repository.deleteUserData();
 
       final loaded = await repository.load();
-      expect(loaded, AppState.empty());
+      expect(loaded.toJson(), AppState.empty().toJson());
     },
   );
 
@@ -47,6 +67,6 @@ void main() {
 
     await repository.deleteUserData();
 
-    expect(repository.state, AppState.empty());
+    expect(repository.state.toJson(), AppState.empty().toJson());
   });
 }

@@ -201,31 +201,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tryWithDemoData => 'Explore with Demo Data';
 
   @override
-  String get inviteOnlyMessage =>
-      'Access to Kotrana is currently invite-only. If you\'ve been invited, sign in with the method linked to your account.';
-
-  @override
-  String get email => 'Email';
-
-  @override
-  String get password => 'Password';
-
-  @override
-  String get signInWithEmail => 'Sign in with Email';
-
-  @override
-  String get orSignIn => 'or sign in to restore your data';
-
-  @override
-  String get continueWithGoogle => 'Continue with Google';
-
-  @override
-  String get continueWithApple => 'Continue with Apple';
-
-  @override
-  String get signInFailed => 'Sign in failed';
-
-  @override
   String get workoutComplete => 'Workout Complete';
 
   @override
@@ -484,58 +459,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Describe setup, execution cues, and common errors to avoid.';
 
   @override
-  String get linkedAccount => 'Linked Account';
-
-  @override
-  String get dataSynced => 'Your data is synced across all your devices.';
-
-  @override
-  String get switchAccount => 'or switch to an existing account';
-
-  @override
-  String get switchWarning =>
-      'This signs out of the current account and loads the selected account\'s cloud data.';
-
-  @override
-  String get signInGoogle => 'Sign in with Google';
-
-  @override
-  String get signInApple => 'Sign in with Apple';
-
-  @override
-  String get switchAccountTitle => 'Switch Account?';
-
-  @override
-  String get switchAccountConfirm =>
-      'You will be signed out of the current account and the selected account\'s cloud data will be loaded.';
-
-  @override
-  String get switchButton => 'Switch';
-
-  @override
-  String get signedInRestored => 'Signed in and data restored';
-
-  @override
-  String get signOut => 'Sign Out';
-
-  @override
-  String get signOutTitle => 'Sign Out?';
-
-  @override
-  String get signOutConfirm =>
-      'You will be signed out and returned to the onboarding screen. Your data remains saved in the cloud.';
-
-  @override
-  String get deleteAccount => 'Delete Account';
-
-  @override
-  String get deleteAccountTitle => 'Delete Account?';
-
-  @override
-  String get deleteAccountConfirm =>
-      'This permanently deletes your account and all synced Kotrana data. This cannot be undone.';
-
-  @override
   String get unitPreference => 'Unit Preference';
 
   @override
@@ -555,16 +478,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get clearDataConfirm =>
-      'This will delete all exercises and routines. Your workout history will be kept.';
+      'This will delete all exercises, routines and workout history on all your devices.';
 
   @override
   String get clear => 'Clear';
 
   @override
   String get dataCleared => 'Exercises & routines cleared';
-
-  @override
-  String get forceUpdateApp => 'Force Update App';
 
   @override
   String get muscleHeatmap => 'Muscle Heatmap';
@@ -1063,9 +983,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get integrations => 'Integrations';
 
   @override
-  String get account => 'Account';
-
-  @override
   String get aboutYou => 'About You';
 
   @override
@@ -1497,14 +1414,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get daySun => 'Sun';
 
   @override
-  String get restTimerComplete => 'Rest timer complete';
-
-  @override
-  String restCompleteBody(Object exercise) {
-    return 'Rest complete. Back to $exercise.';
-  }
-
-  @override
   String nSets(Object count) {
     return '$count sets';
   }
@@ -1567,4 +1476,51 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get autoLabel => 'Auto';
+
+  @override
+  String get restoringData => 'Restoring your training data…';
+
+  @override
+  String get restoreFailed =>
+      'Couldn\'t reach your old account. Check your connection and retry.';
+
+  @override
+  String get retry => 'Retry';
+
+  @override
+  String get iCloudSync => 'iCloud sync';
+
+  @override
+  String syncUpToDate(String time) {
+    return 'Up to date · $time';
+  }
+
+  @override
+  String get syncInProgress => 'Syncing…';
+
+  @override
+  String get iCloudUnavailable =>
+      'iCloud is off. Your data stays on this iPhone.';
+
+  @override
+  String get syncFailed => 'Sync failed';
+
+  @override
+  String get syncNow => 'Sync now';
+
+  @override
+  String get importDataFromFile => 'Import data from file';
+
+  @override
+  String get dataImported => 'Data imported';
+
+  @override
+  String get importFailed => 'Couldn\'t read this file.';
+
+  @override
+  String get importReplaceConfirm =>
+      'This replaces all your data on every device with the file\'s contents.';
+
+  @override
+  String get importConfirm => 'Import';
 }

@@ -38,7 +38,6 @@ class WatchSyncService {
   /// Start listening for state changes and Watch events.
   /// Call this once during app initialization.
   void initialize() {
-    if (kIsWeb) return;
     if (_isListening) return;
     _isListening = true;
 
@@ -379,7 +378,6 @@ class WatchSyncService {
   // MARK: - Query methods
 
   Future<bool> isWatchPaired() async {
-    if (kIsWeb) return false;
     try {
       final result = await _methodChannel.invokeMethod<bool>('isWatchPaired');
       return result ?? false;
@@ -389,7 +387,6 @@ class WatchSyncService {
   }
 
   Future<bool> isWatchReachable() async {
-    if (kIsWeb) return false;
     try {
       final result = await _methodChannel.invokeMethod<bool>(
         'isWatchReachable',

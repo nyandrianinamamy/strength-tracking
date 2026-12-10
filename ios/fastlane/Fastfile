@@ -9,7 +9,7 @@ def app_store_connect_api_key_from_env
   )
 end
 
-def ensure_bundle_capability(app_identifier, capability_type)
+def require_bundle_capability(app_identifier, capability_type, message)
   bundle_id = Spaceship::ConnectAPI::BundleId.find(app_identifier)
   UI.user_error!("Bundle ID #{app_identifier} was not found") unless bundle_id
 
@@ -18,43 +18,13 @@ def ensure_bundle_capability(app_identifier, capability_type)
   )
 
   if capabilities.any? { |capability| capability.is_type?(capability_type) }
-    UI.message("#{app_identifier} already has #{capability_type}")
-    return
+    UI.message("#{app_identifier} has #{capability_type}")
+  else
+    UI.user_error!(message)
   end
-
-  UI.message("Enabling #{capability_type} for #{app_identifier}")
-  Spaceship::ConnectAPI::BundleIdCapability.create(
-    bundle_id_id: bundle_id.id,
-    capability_type: capability_type,
-  )
-end
-
-def bundle_capability_enabled?(app_identifier, capability_type)
-  bundle_id = Spaceship::ConnectAPI::BundleId.find(app_identifier)
-  UI.user_error!("Bundle ID #{app_identifier} was not found") unless bundle_id
-
-  capabilities = Spaceship::ConnectAPI::BundleIdCapability.all(
-    bundle_id_id: bundle_id.id,
-  )
-
-  capabilities.any? { |capability| capability.is_type?(capability_type) }
 end
 
 platform :ios do
-  desc "Read-only check that Sign in with Apple is enabled on the main bundle ID"
-  lane :check_apple_sign_in_capability do
-    app_store_connect_api_key_from_env
-
-    app_identifier = "dev.mamy-r.kotrana"
-    capability_type = Spaceship::ConnectAPI::BundleIdCapability::Type::APPLE_ID_AUTH
-
-    if bundle_capability_enabled?(app_identifier, capability_type)
-      UI.success("#{app_identifier} has #{capability_type} enabled")
-    else
-      UI.user_error!("#{app_identifier} is missing #{capability_type}; enable Sign in with Apple in Apple Developer before rerunning Build iOS")
-    end
-  end
-
   desc "Build and upload to TestFlight"
   lane :beta do
     setup_ci
@@ -62,9 +32,10 @@ platform :ios do
     # Authenticate with App Store Connect API
     api_key = app_store_connect_api_key_from_env
 
-    ensure_bundle_capability(
+    require_bundle_capability(
       "dev.mamy-r.kotrana",
-      Spaceship::ConnectAPI::BundleIdCapability::Type::APPLE_ID_AUTH,
+      Spaceship::ConnectAPI::BundleIdCapability::Type::ICLOUD,
+      "dev.mamy-r.kotrana is missing the iCloud capability; enable iCloud (CloudKit) with container iCloud.dev.mamy-r.kotrana on dev.mamy-r.kotrana in the Apple Developer portal before rerunning Build iOS",
     )
 
     # Fetch signing certificates and profiles
@@ -147,9 +118,6 @@ platform :ios do
   lane :metadata do
     setup_ci if ENV["CI"]
 
-    demo_password = ENV["APP_REVIEW_DEMO_PASSWORD"].to_s
-    UI.user_error!("APP_REVIEW_DEMO_PASSWORD is required to upload reviewer sign-in details") if demo_password.empty?
-
     upload_screenshots = ENV["UPLOAD_SCREENSHOTS"].to_s.downcase == "true"
 
     deliver(
@@ -165,7 +133,7 @@ platform :ios do
       force: true,
       precheck_include_in_app_purchases: false,
       app_review_information: {
-        demo_password: demo_password,
+        demo_required: false,
       },
     )
   end

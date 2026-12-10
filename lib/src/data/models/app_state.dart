@@ -5,7 +5,7 @@ import 'package:strength_training_tracker/src/data/models/routine_group.dart';
 import 'package:strength_training_tracker/src/data/models/workout_session.dart';
 
 class AppState {
-  const AppState({
+  AppState({
     required this.exercises,
     required this.routines,
     required this.sessions,
@@ -21,7 +21,11 @@ class AppState {
     this.preferredTheme = '',
     this.activeRoutineGroupId,
     this.healthKitEnabled = false,
-  });
+    DateTime? modifiedAt,
+    this.legacyFirebaseUid,
+  }) : modifiedAt = (modifiedAt ?? epoch).toUtc();
+
+  static final DateTime epoch = DateTime.utc(1970);
 
   final List<Exercise> exercises;
   final List<Routine> routines;
@@ -38,9 +42,13 @@ class AppState {
   final String preferredTheme;
   final String? activeRoutineGroupId;
   final bool healthKitEnabled;
+  final DateTime modifiedAt;
+  final String? legacyFirebaseUid;
+
+  bool get isNeverWritten => modifiedAt == epoch;
 
   factory AppState.empty() {
-    return const AppState(
+    return AppState(
       exercises: [],
       routines: [],
       routineGroups: [],
@@ -67,6 +75,8 @@ class AppState {
     String? activeRoutineGroupId,
     bool clearActiveRoutineGroupId = false,
     bool? healthKitEnabled,
+    DateTime? modifiedAt,
+    String? legacyFirebaseUid,
   }) {
     return AppState(
       exercises: exercises ?? this.exercises,
@@ -87,6 +97,8 @@ class AppState {
           ? null
           : activeRoutineGroupId ?? this.activeRoutineGroupId,
       healthKitEnabled: healthKitEnabled ?? this.healthKitEnabled,
+      modifiedAt: modifiedAt ?? this.modifiedAt,
+      legacyFirebaseUid: legacyFirebaseUid ?? this.legacyFirebaseUid,
     );
   }
 
@@ -148,6 +160,11 @@ class AppState {
       preferredTheme: json['preferredTheme'] as String? ?? '',
       activeRoutineGroupId: json['activeRoutineGroupId'] as String?,
       healthKitEnabled: json['healthKitEnabled'] as bool? ?? false,
+      modifiedAt: switch (json['modifiedAt']) {
+        final String value => DateTime.tryParse(value)?.toUtc(),
+        _ => null,
+      },
+      legacyFirebaseUid: json['legacyFirebaseUid'] as String?,
     );
   }
 
@@ -168,6 +185,8 @@ class AppState {
       'preferredTheme': preferredTheme,
       'activeRoutineGroupId': activeRoutineGroupId,
       'healthKitEnabled': healthKitEnabled,
+      'modifiedAt': modifiedAt.toUtc().toIso8601String(),
+      'legacyFirebaseUid': legacyFirebaseUid,
     };
   }
 }

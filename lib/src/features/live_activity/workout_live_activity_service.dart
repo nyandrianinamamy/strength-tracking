@@ -26,7 +26,7 @@ class WorkoutLiveActivityService {
   bool _initialized = false;
 
   void initialize() {
-    if (_initialized || kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) {
+    if (_initialized || defaultTargetPlatform != TargetPlatform.iOS) {
       return;
     }
 

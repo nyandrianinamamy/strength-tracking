@@ -3,10 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:strength_training_tracker/src/core/app_state_controller.dart';
 import 'package:strength_training_tracker/src/core/debug_surface.dart';
-import 'package:strength_training_tracker/src/features/auth/auth_service.dart';
 import 'package:strength_training_tracker/src/features/dashboard/dashboard_screen.dart';
 import 'package:strength_training_tracker/src/features/exercises/exercise_editor_screen.dart';
 import 'package:strength_training_tracker/src/features/exercises/exercises_screen.dart';
+import 'package:strength_training_tracker/src/features/migration/restore_screen.dart';
 import 'package:strength_training_tracker/src/features/onboarding/onboarding_screen.dart';
 import 'package:strength_training_tracker/src/features/progress/progress_screen.dart';
 import 'package:strength_training_tracker/src/features/training_engine/training_engine_debug_screen.dart';
@@ -18,34 +18,45 @@ import 'package:strength_training_tracker/src/features/workout/active_workout_sc
 import 'package:strength_training_tracker/src/features/workout/workout_summary_screen.dart';
 import 'package:strength_training_tracker/src/features/settings/settings_screen.dart';
 import 'package:strength_training_tracker/src/features/smart_planner/smart_planner_screen.dart';
+import 'package:strength_training_tracker/src/features/sync/sync_providers.dart';
 import 'package:strength_training_tracker/src/shared/widgets/app_shell_scaffold.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
-  bool hasSignedInUser() {
-    try {
-      return ref.read(authServiceProvider).currentUser != null;
-    } catch (_) {
-      return false;
-    }
-  }
+  // Re-run the redirect when its inputs change outside navigation, e.g. a
+  // late iCloud fetch fills a never-written state while onboarding shows.
+  final refresh = ValueNotifier<int>(0);
+  ref.onDispose(refresh.dispose);
+  ref.listen<bool>(
+    appStateControllerProvider.select((s) => s.userName.isEmpty),
+    (_, _) => refresh.value++,
+  );
+  ref.listen<bool>(legacyRestoreRequiredProvider, (_, _) => refresh.value++);
 
   return GoRouter(
+    refreshListenable: refresh,
     redirect: (context, state) {
+      final location = state.uri.toString();
+      final isRestore = location == '/restore';
+      if (ref.read(legacyRestoreRequiredProvider)) {
+        return isRestore ? null : '/restore';
+      }
       final appState = ref.read(appStateControllerProvider);
-      final isOnboarding = state.uri.toString() == '/onboarding';
+      final isOnboarding = location == '/onboarding';
       final needsOnboarding = appState.userName.isEmpty;
 
+      if (isRestore) return needsOnboarding ? '/onboarding' : '/';
       if (needsOnboarding && !isOnboarding) return '/onboarding';
       if (!needsOnboarding && isOnboarding) return '/';
       return null;
     },
     routes: [
       GoRoute(
+        path: '/restore',
+        builder: (context, state) => const RestoreScreen(),
+      ),
+      GoRoute(
         path: '/onboarding',
-        builder: (context, state) {
-          final showProfileSetup = (kIsWeb && kDebugMode) || hasSignedInUser();
-          return OnboardingScreen(showProfileSetup: showProfileSetup);
-        },
+        builder: (context, state) => const OnboardingScreen(),
       ),
       ShellRoute(
         builder: (context, state, child) {
