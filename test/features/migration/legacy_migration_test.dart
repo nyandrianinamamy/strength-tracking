@@ -410,4 +410,31 @@ void main() {
     legacy.fetchError = null;
     expectMigrated(await run());
   });
+
+  group('runLegacyMigrationSafely', () {
+    Future<LegacyMigrationResult> runSafely() => runLegacyMigrationSafely(
+      prefs: prefs,
+      legacy: legacy,
+      cloud: cloud,
+      local: local,
+      clock: () => now,
+      saveLocal: (state) async => saved.add(state),
+    );
+
+    test('migrated marks local dirty', () async {
+      final result = await runSafely();
+
+      expect(result.outcome, LegacyMigrationOutcome.migrated);
+      expect(prefs.getBool('icloud_local_dirty'), isTrue);
+    });
+
+    test('failed does not mark local dirty', () async {
+      legacy.fetchError = Exception('offline');
+
+      final result = await runSafely();
+
+      expect(result.outcome, LegacyMigrationOutcome.failed);
+      expect(prefs.getBool('icloud_local_dirty'), isNull);
+    });
+  });
 }

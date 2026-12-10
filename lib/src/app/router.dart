@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:strength_training_tracker/src/core/app_state_controller.dart';
@@ -21,7 +22,18 @@ import 'package:strength_training_tracker/src/features/sync/sync_providers.dart'
 import 'package:strength_training_tracker/src/shared/widgets/app_shell_scaffold.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
+  // Re-run the redirect when its inputs change outside navigation, e.g. a
+  // late iCloud fetch fills a never-written state while onboarding shows.
+  final refresh = ValueNotifier<int>(0);
+  ref.onDispose(refresh.dispose);
+  ref.listen<bool>(
+    appStateControllerProvider.select((s) => s.userName.isEmpty),
+    (_, _) => refresh.value++,
+  );
+  ref.listen<bool>(legacyRestoreRequiredProvider, (_, _) => refresh.value++);
+
   return GoRouter(
+    refreshListenable: refresh,
     redirect: (context, state) {
       final location = state.uri.toString();
       final isRestore = location == '/restore';

@@ -36,6 +36,20 @@ class HangingCloudStore extends FakeCloudStore {
   }
 }
 
+/// [FakeCloudStore] whose fetch waits until [release] is called.
+class GatedFetchCloudStore extends FakeCloudStore {
+  final _gate = Completer<void>();
+
+  void release() => _gate.complete();
+
+  @override
+  Future<CloudSnapshot?> fetch() async {
+    fetchCount++;
+    await _gate.future;
+    return record;
+  }
+}
+
 void main() {
   late FakeCloudStore cloud;
   late FakeLegacyCloudSource legacy;
@@ -123,6 +137,33 @@ void main() {
     },
   );
 
+  test('fetch completing after the timeout lands in the controller', () async {
+    final prefs = await prefsWith({});
+    final store = GatedFetchCloudStore();
+    final remote = AppState.empty().copyWith(
+      userName: 'Late iCloud',
+      modifiedAt: DateTime.utc(2026, 11, 1),
+    );
+    store.externalWrite(enc(remote));
+
+    final result = await boot(
+      prefs,
+      store: store,
+      timeout: const Duration(milliseconds: 20),
+    );
+    expect(result.initialState.isNeverWritten, isTrue);
+    final container = buildContainer(result);
+    addTearDown(container.dispose);
+
+    store.release();
+    await result.syncService.pull();
+
+    final state = container.read(appStateControllerProvider);
+    expect(state.userName, 'Late iCloud');
+    expect(state.modifiedAt, remote.modifiedAt);
+    expect(prefs.getString(tagKey), store.record!.changeTag);
+  });
+
   test('existing local data loads without waiting on iCloud', () async {
     final local = AppState.empty().copyWith(
       userName: 'Local',
@@ -161,8 +202,41 @@ void main() {
     expect(savedLocal(prefs).legacyFirebaseUid, fakeLegacyUid);
     expect(prefs.getString(legacyMigrationFlagKey), 'done');
     expect(prefs.getString(tagKey), isNull);
+    expect(prefs.getBool(dirtyKey), isTrue);
     expect(result.legacyRestoreRequired, isFalse);
   });
+
+  test(
+    'legacy migrated on a device with a synced tag → marked dirty and pushed',
+    () async {
+      final prefs = await prefsWith({});
+      legacy = FakeLegacyCloudSource(
+        state: AppState.empty().copyWith(userName: 'Firestore user'),
+      );
+      cloud.externalWrite(
+        enc(
+          AppState.empty().copyWith(
+            userName: 'Earlier sync',
+            modifiedAt: DateTime.utc(2026, 11, 1),
+          ),
+        ),
+      );
+      await prefs.setString(tagKey, cloud.record!.changeTag);
+
+      final result = await boot(prefs);
+      expect(prefs.getBool(dirtyKey), isTrue);
+
+      final container = buildContainer(result);
+      addTearDown(container.dispose);
+      await container.read(iCloudSyncServiceProvider).pull();
+
+      final pushed = AppState.fromJson(
+        jsonDecode(cloud.record!.json) as Map<String, dynamic>,
+      );
+      expect(pushed.userName, 'Firestore user');
+      expect(prefs.getBool(dirtyKey), isFalse);
+    },
+  );
 
   test('legacy failed with empty local → legacyRestoreRequired true', () async {
     final prefs = await prefsWith({});

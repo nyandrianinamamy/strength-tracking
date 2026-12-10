@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:strength_training_tracker/src/data/models/app_state.dart';
 import 'package:strength_training_tracker/src/features/migration/legacy_cloud_source.dart';
 import 'package:strength_training_tracker/src/features/sync/cloud_store.dart';
+import 'package:strength_training_tracker/src/features/sync/icloud_sync_service.dart';
 
 const legacyMigrationFlagKey = 'legacy_firestore_migration_v1';
 const _legacyMigrationDone = 'done';
@@ -86,7 +87,9 @@ Future<LegacyMigrationResult> runLegacyMigration({
 }
 
 /// [runLegacyMigration] where any exception counts as
-/// [LegacyMigrationOutcome.failed] with [local] unchanged.
+/// [LegacyMigrationOutcome.failed] with [local] unchanged. After
+/// [LegacyMigrationOutcome.migrated] it marks local as dirty, so the migrated
+/// state is pushed even when this device already has a synced tag.
 Future<LegacyMigrationResult> runLegacyMigrationSafely({
   required SharedPreferences prefs,
   required LegacyCloudSource legacy,
@@ -95,8 +98,9 @@ Future<LegacyMigrationResult> runLegacyMigrationSafely({
   required DateTime Function() clock,
   required Future<void> Function(AppState state) saveLocal,
 }) async {
+  final LegacyMigrationResult result;
   try {
-    return await runLegacyMigration(
+    result = await runLegacyMigration(
       prefs: prefs,
       legacy: legacy,
       cloud: cloud,
@@ -108,6 +112,14 @@ Future<LegacyMigrationResult> runLegacyMigrationSafely({
     debugPrint('Legacy migration failed, will retry: $e');
     return (outcome: LegacyMigrationOutcome.failed, state: local);
   }
+  if (result.outcome == LegacyMigrationOutcome.migrated) {
+    try {
+      await prefs.setBool(ICloudSyncService.localDirtyKey, true);
+    } catch (e) {
+      debugPrint('Legacy migration: marking local dirty failed: $e');
+    }
+  }
+  return result;
 }
 
 /// Marks the migration done, then signs out of Firebase. A sign-out error is
